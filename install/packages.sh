@@ -1,4 +1,38 @@
 #!/usr/bin/env bash
+# Retry only transactions that pacman reports failed before installing packages.
+# Keep the caller's stdout and stdin for interactive package prompts.
+install_official_packages() (
+  local attempt status errlog slow=false
+  local -a options=()
+  errlog=$(mktemp) || return 1
+  trap 'rm -f -- "$errlog"' EXIT
+  exec 3>&1
+  for attempt in 1 2 3; do
+    if (( attempt == 3 )) && "$slow"; then
+      log 'Final download retry: disabling pacman low-speed timeout (Ctrl+C to cancel if stalled)'
+      options=(--disable-download-timeout)
+    fi
+    if sudo env LC_ALL=C pacman -Syu --needed --color never "${options[@]}" -- "$@" 2>&1 1>&3 | tee "$errlog" >&2; then
+      return 0
+    else
+      status=${PIPESTATUS[0]}
+    fi
+    (( status != 0 )) || return 0
+    if (( status != 1 )) || ! grep -Eq 'failed to (commit transaction|synchronize all databases) \(failed to retrieve some files\)' "$errlog"; then
+      return "$status"
+    fi
+    if grep -Fq 'Operation too slow' "$errlog"; then
+      slow=true
+    fi
+    if (( attempt == 3 )); then
+      printf 'ERROR: Pacman downloads failed after three attempts. Check networking and /etc/pacman.d/mirrorlist, then rerun install.sh.\n' >&2
+      return "$status"
+    fi
+    log "Pacman download failure (attempt $attempt/3); retrying in 5 seconds using the existing package cache"
+    sleep 5
+  done
+)
+
 install_packages() {
   local package
   local -a packages=() hardware manifest
@@ -12,7 +46,7 @@ install_packages() {
   done
   mapfile -t hardware < <(hardware_packages)
   log 'Official packages: full upgrade and --needed installation'
-  sudo pacman -Syu --needed -- "${packages[@]}" "${hardware[@]}"
+  install_official_packages "${packages[@]}" "${hardware[@]}"
 }
 
 # Cache build identity plus the installed version, so interrupted builds retry

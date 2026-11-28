@@ -41,6 +41,12 @@ The installer rejects root, checks Arch/x86_64 and HTTPS access, runs
 installs configuration. Package-manager prompts are expected. Fix failed
 stages and rerun as needed.
 
+Official package retrieval failures are retried up to twice, retaining Pacman's
+package cache and normal mirror configuration. If a low-speed timeout occurred,
+the last attempt uses `--disable-download-timeout`; cancel with Ctrl+C if it
+stalls. Other package errors stop immediately. If all attempts fail, check
+networking and `/etc/pacman.d/mirrorlist`, then rerun `./install.sh`.
+
 Read the **Preserved:** messages: differing existing configurations are kept.
 To replace managed configurations with adjacent backups:
 

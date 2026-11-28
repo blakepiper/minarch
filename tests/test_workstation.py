@@ -217,6 +217,57 @@ class ConfigSafety(Sandbox):
         self.assertFalse(list(self.home.rglob("*.backup.*")))
 
 
+class OfficialPackageDownloads(Sandbox):
+    def test_retry_only_retrieval_failures_and_preserve_prompts(self):
+        self.command("sudo", 'exec "$@"\n')
+        self.command("sleep", '[[ $1 == 5 ]]\n')
+        self.command("pacman", '''
+printf '%s\\n' "$*" >> "$TEST_CALLS"
+read -r answer
+[[ $answer == yes ]] || exit 9
+[[ $LC_ALL == C ]] || exit 9
+n=$(wc -l < "$TEST_CALLS")
+case $TEST_CASE in
+  ok) exit 0 ;;
+  recover|sync) (( n < 2 )) || exit 0 ;;
+  slow) (( n < 3 )) || exit 0
+    echo 'error: Operation too slow. Less than 1 bytes/sec transferred the last 10 seconds' >&2 ;;
+  conflict) echo 'error: failed to commit transaction (conflicting files)' >&2; exit 1 ;;
+  signature) echo 'error: failed to commit transaction (invalid or corrupted package (PGP signature))' >&2; exit 1 ;;
+  cancel) exit 130 ;;
+esac
+if [[ $TEST_CASE == sync ]]; then
+  echo 'error: failed to synchronize all databases (failed to retrieve some files)' >&2
+else
+  echo 'error: failed to commit transaction (failed to retrieve some files)' >&2
+fi
+exit 1
+''')
+        for case, count, status, slow in [
+            ("ok", 1, 0, False), ("recover", 2, 0, False),
+            ("sync", 2, 0, False), ("slow", 3, 0, True),
+            ("fail", 3, 1, False), ("conflict", 1, 1, False),
+            ("signature", 1, 1, False), ("cancel", 1, 130, False),
+        ]:
+            with self.subTest(case=case):
+                calls = self.base / case
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", '''
+source "$1/install/common.sh"
+source "$1/install/packages.sh"
+install_official_packages firefox mesa
+''', "test", str(ROOT)], text=True, capture_output=True,
+                    input="yes\n" * 3,
+                    env=dict(self.env, TEST_CALLS=str(calls), TEST_CASE=case))
+                self.assertEqual(result.returncode, status, result.stderr)
+                rows = calls.read_text().splitlines()
+                self.assertEqual(len(rows), count, rows)
+                normal = "-Syu --needed --color never -- firefox mesa"
+                fallback = "-Syu --needed --color never --disable-download-timeout -- firefox mesa"
+                self.assertEqual(rows, [normal] * (count - 1) + [fallback if slow else normal])
+                if case == "fail":
+                    self.assertIn("/etc/pacman.d/mirrorlist", result.stderr)
+
+
 class LocalBuildCache(Sandbox):
     def setUp(self):
         super().setUp()
