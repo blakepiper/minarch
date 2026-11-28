@@ -525,6 +525,43 @@ class SavedDisplays(Sandbox):
             self.assertEqual(args.count("1536x864"), 2)
             self.assertIn("1536x0", args)
 
+    def test_disconnect_retires_active_crtc_and_reconnect_restores_saved_layout(self):
+        panel, external = self.display("eDP-1"), self.display("HDMI-1")
+        saved = core.default_display([external, panel], {"layout": "extend"})
+        unplugged = [dict(panel, enabled=True), dict(external, connected=False, enabled=True)]
+        settled = [dict(panel, enabled=True, primary=True), dict(external, connected=False, enabled=False)]
+        with (patch.dict(os.environ, self.env),
+              patch.object(core, "outputs", side_effect=[unplugged, settled, settled, [external, panel]]),
+              patch.object(core, "command") as command):
+            core.Preferences().update("display", saved)
+            self.assertEqual(core.apply_saved_display(), 0)
+            args = command.call_args.args
+            self.assertEqual(args[:4], ("xrandr", "--output", "HDMI-1", "--off"))
+            self.assertIn("0x0", args)
+            self.assertEqual(args[-1], "--primary")
+            self.assertEqual(core.apply_saved_display(), 0)
+            command.assert_called_once()
+            self.assertEqual(core.apply_saved_display(), 0)
+            self.assertEqual(command.call_count, 2)
+            self.assertNotIn("--off", command.call_args.args)
+            self.assertIn("1280x0", command.call_args.args)
+            self.assertEqual(core.Preferences().read()["display"], saved)
+
+    def test_disconnect_does_not_cache_a_crtc_that_remains_active(self):
+        live = core.parse_outputs("""eDP-1 connected primary 1280x800+0+0
+   1280x800 59.97*+
+HDMI-1 disconnected 2560x1440+1280+0
+""")
+        with (patch.dict(os.environ, self.env), patch.object(core, "outputs", return_value=live),
+              patch.object(core, "command") as command):
+            for _ in range(2):
+                with self.assertRaisesRegex(core.SettingsError, "did not finish"):
+                    core.apply_saved_display()
+            self.assertEqual(command.call_count, 2)
+            self.assertEqual(command.call_args.args[:4], ("xrandr", "--output", "HDMI-1", "--off"))
+            self.assertIn("59.97", command.call_args.args)
+            self.assertFalse((core.runtime_root() / "display-cache.json").exists())
+
     def test_saved_mirror_preserves_scale(self):
         available = [self.display("HDMI-1"), self.display("DP-1")]
         saved = core.default_display(available, {"layout": "extend"})

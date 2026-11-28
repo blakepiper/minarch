@@ -67,6 +67,8 @@ TOOLCHAIN
       mkdir "$work/minarch-patches"
       cp "$ROOT"/config/oxwm-patches/*.patch "$work/minarch-patches/"
       cat >> "$work/PKGBUILD" <<'PREPARE'
+depends+=('libxrandr')
+
 prepare() {
     local patch_file
     for patch_file in "$startdir"/minarch-patches/*.patch; do

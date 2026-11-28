@@ -458,8 +458,10 @@ def validate_display(plan, available):
     return plan
 
 
-def display_args(plan, snapshot=False):
-    args = []
+def display_args(plan, snapshot=False, available=()):
+    # A disconnected connector can still have a CRTC and occupy desktop space.
+    args = [arg for item in available if not item["connected"] and item.get("enabled")
+            for arg in ("--output", item["name"], "--off")]
     for item in plan["outputs"]:
         args += ["--output", item["name"]]
         if not item["enabled"]:
@@ -494,11 +496,11 @@ def restore_display(snapshot):
     restored = {"layout": "extend", "outputs": [item for item in snapshot["outputs"] if item["name"] in names]}
     active = [item for item in restored["outputs"] if item["enabled"] and item["mode"]]
     if not active:
-        command("xrandr", *display_args(default_display(available)))
+        command("xrandr", *display_args(default_display(available), available=available))
         return
     if not any(item["primary"] for item in active):
         active[0]["primary"] = True
-    command("xrandr", *display_args(restored, snapshot=True))
+    command("xrandr", *display_args(restored, snapshot=True, available=available))
 
 
 def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, seconds=15):
@@ -520,7 +522,7 @@ def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, s
         atomic_json(marker, {"pid": os.getpid(), "expires": time.time() + seconds + 15})
         kept = False
         try:
-            command("xrandr", *display_args(plan))
+            command("xrandr", *display_args(plan, available=available))
             restore_nightlight_after_layout_change()
             deadline = time.monotonic() + seconds
             print(json.dumps({"ready": True, "seconds": seconds}), file=output_stream, flush=True)
@@ -598,11 +600,34 @@ def apply_saved_display(fresh_session=False):
     if not any(item["connected"] and item["modes"] for item in available):
         return 2
     plan = saved_display(available, saved) if saved else validate_display(default_display(available), available)
-    fingerprint = hashlib.sha256(json.dumps([plan, [(item["name"], item["connected"], item["modes"])
-        for item in available], os.environ.get("DISPLAY")], sort_keys=True).encode()).hexdigest()
-    if read_json(cache).get("fingerprint") == fingerprint:
+    modes = {item["name"]: item["modes"] for item in available if item["connected"]}
+    fingerprint = hashlib.sha256(json.dumps([plan, modes, os.environ.get("DISPLAY")],
+                                           sort_keys=True).encode()).hexdigest()
+    stale = any(not item["connected"] and item.get("enabled") for item in available)
+    connected = {item["name"] for item in available if item["connected"]}
+    cached = read_json(cache)
+    previous = set(cached.get("connected", []))
+    missing = {item["name"] for item in (saved or {}).get("outputs", []) if item["enabled"]} - connected
+    removing = stale or connected < previous
+    if not stale and cached.get("fingerprint") == fingerprint:
         return 0
-    if plan["layout"] == "mirror":
+    preserve_transform = False
+    if removing and not saved:
+        live = snapshot_display(available)
+        if any(item["enabled"] for item in live["outputs"]):
+            try:
+                plan = validate_display(live, available)
+                preserve_transform = True
+            except SettingsError:
+                pass  # An output can lose its advertised mode before being disabled.
+    if (removing or missing) and plan["layout"] == "extend":
+        active = [item for item in plan["outputs"] if item["enabled"]]
+        left = min(item["x"] for item in active)
+        top = min(item["y"] for item in active)
+        for item in active:
+            item["x"] -= left
+            item["y"] -= top
+    if plan["layout"] == "mirror" and not removing and not missing:
         # Preserve the existing dock-link recovery policy on a new topology.
         # The fingerprint prevents resetting again for duplicate notifications.
         for item in plan["outputs"]:
@@ -612,12 +637,12 @@ def apply_saved_display(fresh_session=False):
                     command("xrandr", "--output", item["name"], "--set", "max bpc", 8)
                 except SettingsError:
                     pass  # Older connectors may not expose this link property.
+    args = display_args(plan, snapshot=preserve_transform, available=available)
     try:
-        command("xrandr", *display_args(plan))
+        command("xrandr", *args)
     except SettingsError:
         # Dock bandwidth can reject an advertised maximum. Let XRandR choose
         # timings independently at each output's requested resolution.
-        args = display_args(plan)
         retry, index = [], 0
         while index < len(args):
             if args[index] == "--rate":
@@ -626,7 +651,15 @@ def apply_saved_display(fresh_session=False):
                 retry.append(args[index])
                 index += 1
         command("xrandr", *retry)
-    atomic_json(cache, {"fingerprint": fingerprint})
+    if stale:
+        applied = outputs()
+        expected = {item["name"] for item in plan["outputs"] if item["enabled"]}
+        actual = {item["name"] for item in applied if item["enabled"]}
+        primary = next(item["name"] for item in plan["outputs"] if item["primary"])
+        if actual != expected or not any(item["name"] == primary and item["connected"] and item["primary"]
+                                         for item in applied):
+            raise SettingsError("X11 did not finish applying the display layout.")
+    atomic_json(cache, {"fingerprint": fingerprint, "connected": sorted(connected)})
     return 0
 
 

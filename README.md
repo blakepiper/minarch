@@ -80,6 +80,11 @@ To override the defaults, set the modesetting driver's `TearFree` and
 after installation and look for `TearFree: enabled` in the Xorg log.
 A newer Arch Xorg package supersedes the backport during a system upgrade.
 
+When a display is disconnected, Minarch clears its RandR output and reflows
+the remaining desktop. OXWM moves windows onto the surviving primary display
+while keeping their workspace tags and restoring focus. Reconnecting restores
+the saved display layout.
+
 The installer and session helpers honor `XDG_CONFIG_HOME`, falling back to
 `~/.config`. X startup imports the XDG config/data/state/cache directories into
 the user service environment. Picom's launcher resolves its config there too.
@@ -498,6 +503,7 @@ root; `check.sh` accepts optional unittest selectors for focused checks:
 ./tests/check.sh ConfigSafety    # lint and installer tests
 ./tests/smoke.sh                 # installed-workstation checks
 ./tests/validate-oxwm.sh         # builds pinned OXWM and checks parsed bindings
+python3 tests/monitor-hotplug.py  # uses Xvfb to test OXWM monitor removal
 python3 tests/x11.py             # optional nested-X integration tests
 minarch-stats                   # on-demand system audit
 ```

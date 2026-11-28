@@ -1,0 +1,593 @@
+diff --git a/build.zig b/build.zig
+index 1ee8ba5..a2c5c71 100644
+--- a/build.zig
++++ b/build.zig
+@@ -32,6 +32,7 @@ pub fn build(b: *std.Build) void {
+     exe.root_module.linkLibrary(lua);
+     exe.root_module.linkSystemLibrary("X11", .{});
+     exe.root_module.linkSystemLibrary("Xinerama", .{});
++    exe.root_module.linkSystemLibrary("Xrandr", .{});
+     exe.root_module.linkSystemLibrary("Xft", .{});
+     exe.root_module.linkSystemLibrary("fontconfig", .{});
+ 
+@@ -69,6 +70,7 @@ pub fn build(b: *std.Build) void {
+     src_main_unit_tests.root_module.linkLibrary(lua);
+     src_main_unit_tests.root_module.linkSystemLibrary("X11", .{});
+     src_main_unit_tests.root_module.linkSystemLibrary("Xinerama", .{});
++    src_main_unit_tests.root_module.linkSystemLibrary("Xrandr", .{});
+     src_main_unit_tests.root_module.linkSystemLibrary("Xft", .{});
+     src_main_unit_tests.root_module.linkSystemLibrary("fontconfig", .{});
+     test_step.dependOn(&b.addRunArtifact(src_main_unit_tests).step);
+diff --git a/src/monitor.zig b/src/monitor.zig
+index 30b8e39..98eb955 100644
+--- a/src/monitor.zig
++++ b/src/monitor.zig
+@@ -24,6 +24,7 @@ pub const Monitor = struct {
+     mfact: f32 = 0.55,
+     nmaster: i32 = 1,
+     num: i32 = 0,
++    randr_name: xlib.Atom = 0,
+     bar_y: i32 = 0,
+     mon_x: i32 = 0,
+     mon_y: i32 = 0,
+diff --git a/src/wm/handlers.zig b/src/wm/handlers.zig
+index b51cd55..9dcca57 100644
+--- a/src/wm/handlers.zig
++++ b/src/wm/handlers.zig
+@@ -6,6 +6,7 @@ const slider_mod = @import("../bar/slider.zig");
+ const client_mod = @import("../client.zig");
+ const core = @import("core.zig");
+ const tiling = @import("../layouts/tiling.zig");
++const floating = @import("../layouts/floating.zig");
+ const monitor_mod = @import("../monitor.zig");
+ const wm_mod = @import("wm.zig");
+ const events = @import("../x11/events.zig");
+@@ -30,6 +31,17 @@ pub fn handleEvent(event: *xlib.XEvent, wm: *WindowManager) void {
+             .ignored => {},
+         }
+     }
++    if (wm.randr_event_base) |base| {
++        if (event.type == base + xlib.c.RRScreenChangeNotify) {
++            _ = xlib.c.XRRUpdateConfiguration(event);
++            refreshMonitorLayout(wm);
++            return;
++        }
++        if (event.type == base + xlib.c.RRNotify) {
++            refreshMonitorLayout(wm);
++            return;
++        }
++    }
+     const event_type = events.getEventType(event);
+ 
+     if (event_type == .button_press) {
+@@ -227,21 +239,54 @@ fn handleExpose(event: *xlib.XExposeEvent, wm: *WindowManager) void {
+ fn handleConfigureNotify(event: *xlib.XConfigureEvent, wm: *WindowManager) void {
+     if (event.window != wm.display.root) return;
+ 
+-    const dirty = wm.updateGeom();
+-    if (dirty) {
+-        wm.rebuildBars();
+-        var mon = wm.monitors;
+-        while (mon) |m| {
+-            var c = m.clients;
+-            while (c) |client| {
+-                if (client.is_fullscreen) {
+-                    tiling.resizeClient(client, m.mon_x, m.mon_y, m.mon_w, m.mon_h);
++    refreshMonitorLayout(wm);
++}
++
++fn fitWindow(m: *monitor_mod.Monitor, border: i32, x: *i32, y: *i32, w: *i32, h: *i32) void {
++    w.* = std.math.clamp(w.*, 1, @max(1, m.win_w - 2 * border));
++    h.* = std.math.clamp(h.*, 1, @max(1, m.win_h - 2 * border));
++    x.* = std.math.clamp(x.*, m.win_x, @max(m.win_x, m.win_x + m.win_w - w.* - 2 * border));
++    y.* = std.math.clamp(y.*, m.win_y, @max(m.win_y, m.win_y + m.win_h - h.* - 2 * border));
++}
++
++fn refreshMonitorLayout(wm: *WindowManager) void {
++    const change = wm.updateGeom() orelse return;
++    wm.closeSlider();
++    wm.rebuildBars();
++
++    var mon = wm.monitors;
++    while (mon) |m| : (mon = m.next) {
++        var clients = m.clients;
++        while (clients) |client| : (clients = client.next) {
++            if (client.is_fullscreen) {
++                // resizeClient records the previous rectangle. Keep the one
++                // restored when the client exits fullscreen.
++                var x = client.old_x;
++                var y = client.old_y;
++                var width = client.old_width;
++                var height = client.old_height;
++                fitWindow(m, client.old_border_width, &x, &y, &width, &height);
++                tiling.resizeClient(client, m.mon_x, m.mon_y, m.mon_w, m.mon_h);
++                client.old_x = x;
++                client.old_y = y;
++                client.old_width = width;
++                client.old_height = height;
++            } else if (client.is_floating or m.lt[m.sel_lt] == &floating.layout) {
++                const width = client.width;
++                const height = client.height;
++                fitWindow(m, client.border_width, &client.x, &client.y, &client.width, &client.height);
++                if (client.width != width or client.height != height) {
++                    tiling.resizeClient(client, client.x, client.y, client.width, client.height);
+                 }
+-                c = client.next;
+             }
+-            core.arrange(m, wm);
+-            mon = m.next;
+         }
++        core.arrange(m, wm);
++    }
++    if (change.selected_removed) {
++        if (change.focused) |focused| {
++            if (!client_mod.isVisible(focused)) core.view(focused.tags, wm);
++        }
++        core.focus(change.focused, wm);
+     }
+ }
+ 
+diff --git a/src/wm/wm.zig b/src/wm/wm.zig
+index cb49017..470f87c 100644
+--- a/src/wm/wm.zig
++++ b/src/wm/wm.zig
+@@ -77,6 +77,7 @@ pub const WindowManager = struct {
+     monitors: ?*Monitor,
+     /// The monitor that currently has input focus.
+     selected_monitor: ?*Monitor,
++    randr_event_base: ?c_int = null,
+ 
+     /// Head of the linked list of status bars (one per monitor).
+     bars: ?*Bar,
+@@ -136,7 +137,8 @@ pub const WindowManager = struct {
+             .last_motion_monitor = null,
+         };
+ 
+-        wm.setupMonitors();
++        wm.subscribeRandR();
++        _ = wm.updateGeom();
+         wm.setupBars();
+         wm.setupOverlay();
+ 
+@@ -178,51 +180,106 @@ pub const WindowManager = struct {
+         &dwindle.layout,
+     };
+ 
+-    const UniqueScreens = struct {
+-        storage: []xlib.XineramaScreenInfo,
+-        count: usize,
++    const Screen = struct {
++        name: xlib.Atom = 0,
++        primary: bool = false,
++        x: c_int,
++        y: c_int,
++        width: c_int,
++        height: c_int,
++
++        fn matchesGeometry(self: Screen, mon: *const Monitor) bool {
++            return self.x == mon.mon_x and self.y == mon.mon_y and
++                self.width == mon.mon_w and self.height == mon.mon_h;
++        }
+     };
+ 
+-    fn collectUniqueScreens(
+-        self: *WindowManager,
+-        screens: [*c]xlib.XineramaScreenInfo,
+-        screen_count: usize,
+-    ) ?UniqueScreens {
+-        const storage = self.allocator.alloc(xlib.XineramaScreenInfo, screen_count) catch return null;
+-        var unique_count: usize = 0;
+-
+-        for (0..screen_count) |index| {
+-            const screen = screens[index];
+-            var duplicate = false;
+-            for (storage[0..unique_count]) |previous| {
+-                if (previous.x_org == screen.x_org and
+-                    previous.y_org == screen.y_org and
+-                    previous.width == screen.width and
+-                    previous.height == screen.height)
+-                {
+-                    duplicate = true;
+-                    break;
++    fn subscribeRandR(self: *WindowManager) void {
++        const c = xlib.c;
++        var event_base: c_int = undefined;
++        var error_base: c_int = undefined;
++        var major: c_int = undefined;
++        var minor: c_int = undefined;
++        if (c.XRRQueryExtension(self.display.handle, &event_base, &error_base) == 0 or
++            c.XRRQueryVersion(self.display.handle, &major, &minor) == 0 or
++            (major == 1 and minor < 5)) return;
++
++        self.randr_event_base = event_base;
++        c.XRRSelectInput(self.display.handle, self.display.root, c.RRScreenChangeNotifyMask |
++            c.RRCrtcChangeNotifyMask | c.RROutputChangeNotifyMask | c.RRResourceChangeNotifyMask);
++    }
++
++    fn appendScreen(self: *WindowManager, screens: *std.ArrayList(Screen), screen: Screen) !void {
++        for (screens.items) |*other| {
++            if (screen.x == other.x and screen.y == other.y and
++                screen.width == other.width and screen.height == other.height)
++            {
++                if (screen.primary) other.* = screen;
++                return;
++            }
++        }
++        try screens.append(self.allocator, screen);
++    }
++
++    fn collectScreens(self: *WindowManager, screens: *std.ArrayList(Screen)) !void {
++        var count: c_int = 0;
++        if (self.randr_event_base != null) {
++            const monitors = xlib.c.XRRGetMonitors(self.display.handle, self.display.root, xlib.True, &count);
++            if (monitors != null) {
++                defer xlib.c.XRRFreeMonitors(monitors);
++                for (monitors[0..@intCast(count)]) |mon| {
++                    if (mon.width > 0 and mon.height > 0) {
++                        try self.appendScreen(screens, .{
++                            .name = mon.name,
++                            .primary = mon.primary != 0,
++                            .x = mon.x,
++                            .y = mon.y,
++                            .width = mon.width,
++                            .height = mon.height,
++                        });
++                    }
+                 }
+             }
+-            if (duplicate) continue;
++        }
++        if (screens.items.len != 0) return;
+ 
+-            storage[unique_count] = screen;
+-            unique_count += 1;
++        if (xlib.XineramaIsActive(self.display.handle) != 0) {
++            const legacy = xlib.XineramaQueryScreens(self.display.handle, &count);
++            if (legacy != null) {
++                defer _ = xlib.XFree(@ptrCast(legacy));
++                for (legacy[0..@intCast(count)]) |screen| {
++                    try self.appendScreen(screens, .{
++                        .x = screen.x_org,
++                        .y = screen.y_org,
++                        .width = screen.width,
++                        .height = screen.height,
++                    });
++                }
++            }
+         }
++        if (screens.items.len == 0) {
++            try screens.append(self.allocator, .{
++                .x = 0,
++                .y = 0,
++                .width = self.display.screenWidth(),
++                .height = self.display.screenHeight(),
++            });
++        }
++    }
+ 
+-        return .{ .storage = storage, .count = unique_count };
++    fn setMonitorGeometry(mon: *Monitor, screen: Screen) void {
++        mon.mon_x = screen.x;
++        mon.mon_y = screen.y;
++        mon.mon_w = screen.width;
++        mon.mon_h = screen.height;
++        mon.win_x = screen.x;
++        mon.win_y = screen.y;
++        mon.win_w = screen.width;
++        mon.win_h = screen.height;
+     }
+ 
+-    fn initMonitor(self: *WindowManager, mon: *Monitor, num: usize, x: i16, y: i16, w: c_int, h: c_int) void {
+-        mon.num = @intCast(num);
+-        mon.mon_x = x;
+-        mon.mon_y = y;
+-        mon.mon_w = w;
+-        mon.mon_h = h;
+-        mon.win_x = x;
+-        mon.win_y = y;
+-        mon.win_w = w;
+-        mon.win_h = h;
++    fn initMonitor(self: *WindowManager, mon: *Monitor, screen: Screen) void {
++        setMonitorGeometry(mon, screen);
+ 
+         for (&mon.lt, layouts) |*slot, layout| {
+             slot.* = layout;
+@@ -250,202 +307,103 @@ pub const WindowManager = struct {
+         self.initMonitorGaps(mon);
+     }
+ 
+-    fn setupMonitors(self: *WindowManager) void {
+-        if (xlib.XineramaIsActive(self.display.handle) != 0) {
+-            var screen_count: c_int = 0;
+-            const screens = xlib.XineramaQueryScreens(self.display.handle, &screen_count);
+-            defer if (screens != null) {
+-                _ = xlib.XFree(@ptrCast(screens));
+-            };
+-
+-            if (screen_count > 0 and screens != null) {
+-                const unique = self.collectUniqueScreens(screens, @intCast(screen_count)) orelse return;
+-                defer self.allocator.free(unique.storage);
+-
+-                var prev_monitor: ?*Monitor = null;
+-                for (unique.storage[0..unique.count], 0..) |screen, index| {
+-                    const mon = monitor_mod.create(self.allocator) orelse continue;
+-                    self.initMonitor(mon, index, screen.x_org, screen.y_org, screen.width, screen.height);
+-
+-                    if (prev_monitor) |prev| {
+-                        prev.next = mon;
+-                    } else {
+-                        self.monitors = mon;
+-                        self.selected_monitor = mon;
+-                    }
+-                    prev_monitor = mon;
+-                }
++    fn takeMonitor(remaining: *?*Monitor, screen: Screen) ?*Monitor {
++        var link = remaining;
++        while (link.*) |mon| : (link = &mon.next) {
++            const matches = if (screen.name != 0 and mon.randr_name != 0)
++                screen.name == mon.randr_name
++            else
++                screen.matchesGeometry(mon);
++            if (matches) {
++                link.* = mon.next;
++                return mon;
+             }
+         }
+-
+-        if (self.monitors == null) {
+-            const mon = monitor_mod.create(self.allocator) orelse return;
+-            self.initMonitor(mon, 0, 0, 0, self.display.screenWidth(), self.display.screenHeight());
+-            self.monitors = mon;
+-            self.selected_monitor = mon;
++        // A single unnamed Xinerama/root monitor can resize without changing identity.
++        if (screen.name == 0) {
++            if (remaining.*) |mon| {
++                if (mon.randr_name == 0 and mon.next == null) {
++                    remaining.* = null;
++                    return mon;
++                }
++            }
+         }
++        return null;
+     }
+ 
+-    pub fn updateGeom(self: *WindowManager) bool {
+-        var dirty = false;
+-
+-        if (xlib.XineramaIsActive(self.display.handle) != 0) {
+-            var n: usize = 0;
+-            var m = self.monitors;
+-            while (m) |mon| : (m = mon.next) n += 1;
+-
+-            var nn: c_int = 0;
+-            const info = xlib.XineramaQueryScreens(self.display.handle, &nn);
+-            if (info == null) return false;
+-            defer _ = xlib.XFree(@ptrCast(info));
+-
+-            const unique = self.collectUniqueScreens(info, @intCast(nn)) orelse return false;
+-            defer self.allocator.free(unique.storage);
+-
+-            const info_slice = unique.storage[0..unique.count];
+-            const new_count = info_slice.len;
+-            if (new_count == 0) return false;
+-
+-            for (0..new_count -| n) |_| {
+-                var last = self.monitors;
+-                while (last) |mon| {
+-                    if (mon.next == null) break;
+-                    last = mon.next;
+-                }
+-                const new_mon = monitor_mod.create(self.allocator) orelse continue;
+-                new_mon.lt[0] = &tiling.layout;
+-                new_mon.lt[1] = &monocle.layout;
+-                new_mon.lt[2] = &floating.layout;
+-                new_mon.lt[3] = &scrolling.layout;
+-                new_mon.lt[4] = &grid.layout;
+-                new_mon.lt[5] = &dwindle.layout;
+-                for (0..10) |i| {
+-                    new_mon.pertag.ltidxs[i][0] = new_mon.lt[0];
+-                    new_mon.pertag.ltidxs[i][1] = new_mon.lt[1];
+-                    new_mon.pertag.ltidxs[i][2] = new_mon.lt[2];
+-                    new_mon.pertag.ltidxs[i][3] = new_mon.lt[3];
+-                    new_mon.pertag.ltidxs[i][4] = new_mon.lt[4];
+-                    new_mon.pertag.ltidxs[i][5] = new_mon.lt[5];
+-                }
+-                if (last) |l| {
+-                    l.next = new_mon;
+-                } else {
+-                    self.monitors = new_mon;
+-                }
+-            }
++    fn translateClient(client: *client_mod.Client, dx: i32, dy: i32) void {
++        client.x += dx;
++        client.y += dy;
++        client.old_x += dx;
++        client.old_y += dy;
++    }
+ 
+-            var i: usize = 0;
+-            m = self.monitors;
+-            while (m != null and i < new_count) : (i += 1) {
+-                const mon = m.?;
+-                const screen = info_slice[i];
+-                if (i >= n or
+-                    screen.x_org != mon.mon_x or screen.y_org != mon.mon_y or
+-                    screen.width != mon.mon_w or screen.height != mon.mon_h)
+-                {
+-                    dirty = true;
+-                    mon.num = @intCast(i);
+-                    mon.mon_x = screen.x_org;
+-                    mon.mon_y = screen.y_org;
+-                    mon.mon_w = screen.width;
+-                    mon.mon_h = screen.height;
+-                    mon.win_x = screen.x_org;
+-                    mon.win_y = screen.y_org;
+-                    mon.win_w = screen.width;
+-                    mon.win_h = screen.height;
+-                    self.initMonitorGaps(mon);
+-                }
+-                m = mon.next;
+-            }
++    const GeometryChange = struct {
++        selected_removed: bool = false,
++        focused: ?*client_mod.Client = null,
++    };
+ 
+-            for (0..n -| @max(new_count, 1)) |_| {
+-                var last: ?*Monitor = null;
+-                var iter = self.monitors;
+-                while (iter) |mon| {
+-                    if (mon.next == null) {
+-                        last = mon;
+-                        break;
+-                    }
+-                    iter = mon.next;
+-                }
+-                const removed = last orelse continue;
++    pub fn updateGeom(self: *WindowManager) ?GeometryChange {
++        var screens: std.ArrayList(Screen) = .empty;
++        defer screens.deinit(self.allocator);
++        self.collectScreens(&screens) catch return null;
+ 
++        var remaining = self.monitors;
++        var head: ?*Monitor = null;
++        var tail: *?*Monitor = &head;
++        var primary: ?*Monitor = null;
++        var dirty = false;
++        for (screens.items, 0..) |screen, index| {
++            const mon = takeMonitor(&remaining, screen) orelse blk: {
++                const created = monitor_mod.create(self.allocator) orelse continue;
++                self.initMonitor(created, screen);
++                dirty = true;
++                break :blk created;
++            };
++            if (!screen.matchesGeometry(mon)) {
++                const dx = screen.x - mon.mon_x;
++                const dy = screen.y - mon.mon_y;
++                var client = mon.clients;
++                while (client) |item| : (client = item.next) translateClient(item, dx, dy);
++                setMonitorGeometry(mon, screen);
++                self.initMonitorGaps(mon);
+                 dirty = true;
+-
+-                var prev: ?*Monitor = null;
+-                iter = self.monitors;
+-                while (iter) |mon| {
+-                    if (mon == removed) {
+-                        if (prev) |p| {
+-                            p.next = removed.next;
+-                        } else {
+-                            self.monitors = removed.next;
+-                        }
+-                        break;
+-                    }
+-                    prev = mon;
+-                    iter = mon.next;
+-                }
+-
+-                if (self.selected_monitor == removed) {
+-                    self.selected_monitor = self.monitors;
+-                }
+-
+-                if (self.monitors) |target| {
+-                    while (removed.clients) |c| {
+-                        removed.clients = c.next;
+-                        client_mod.detachStack(c);
+-                        c.monitor = target;
+-                        c.tags = target.tagset[target.sel_tags];
+-                        client_mod.attachWith(c, self.config.attach_method);
+-                        client_mod.attachStack(c);
+-                    }
+-                }
+-
+-                monitor_mod.destroy(self.allocator, removed);
+             }
+-
+-            tiling.setScreenSize(info_slice[0].width, info_slice[0].height);
+-        } else {
+-            if (self.monitors == null) {
+-                const mon = monitor_mod.create(self.allocator) orelse return false;
+-                mon.lt[0] = &tiling.layout;
+-                mon.lt[1] = &monocle.layout;
+-                mon.lt[2] = &floating.layout;
+-                mon.lt[3] = &scrolling.layout;
+-                mon.lt[4] = &grid.layout;
+-                mon.lt[5] = &dwindle.layout;
+-                self.monitors = mon;
+-                self.selected_monitor = mon;
++            const num: i32 = @intCast(index);
++            if (mon.num != num or mon.randr_name != screen.name) dirty = true;
++            mon.num = num;
++            mon.randr_name = screen.name;
++            if (screen.primary) primary = mon;
++            tail.* = mon;
++            tail = &mon.next;
++        }
++        self.monitors = head orelse return null;
++        tail.* = null;
++
++        const target = primary orelse self.monitors.?;
++        var change: GeometryChange = .{};
++        while (remaining) |removed| {
++            remaining = removed.next;
++            dirty = true;
++            if (self.selected_monitor == removed) {
++                change = .{ .selected_removed = true, .focused = removed.sel };
++                self.selected_monitor = target;
++                self.scroll_animation.active = false;
+             }
+-
+-            const sw = self.display.screenWidth();
+-            const sh = self.display.screenHeight();
+-
+-            if (self.monitors) |mon| {
+-                if (mon.mon_w != sw or mon.mon_h != sh) {
+-                    dirty = true;
+-                    mon.mon_x = 0;
+-                    mon.mon_y = 0;
+-                    mon.mon_w = sw;
+-                    mon.mon_h = sh;
+-                    mon.win_x = 0;
+-                    mon.win_y = 0;
+-                    mon.win_w = sw;
+-                    mon.win_h = sh;
+-                    self.initMonitorGaps(mon);
+-                }
++            if (self.last_motion_monitor == removed) self.last_motion_monitor = null;
++            while (removed.clients) |client| {
++                removed.clients = client.next;
++                client_mod.detachStack(client);
++                translateClient(client, target.mon_x - removed.mon_x, target.mon_y - removed.mon_y);
++                client.monitor = target;
++                client_mod.attachWith(client, self.config.attach_method);
++                client_mod.attachStack(client);
+             }
+-
+-            tiling.setScreenSize(sw, sh);
++            monitor_mod.destroy(self.allocator, removed);
+         }
+-
+-        if (dirty) {
+-            self.selected_monitor = self.monitors;
+-            self.selected_monitor = monitor_mod.windowToMonitor(self, self.display.root);
+-        }
+-
+-        return dirty;
++        if (self.selected_monitor == null) self.selected_monitor = target;
++        tiling.setScreenSize(self.display.screenWidth(), self.display.screenHeight());
++        return if (dirty) change else null;
+     }
+ 
+     pub fn rebuildBars(self: *WindowManager) void {
+diff --git a/src/x11/xlib.zig b/src/x11/xlib.zig
+index 2910b2e..ab878b1 100644
+--- a/src/x11/xlib.zig
++++ b/src/x11/xlib.zig
+@@ -5,6 +5,7 @@ pub const c = @cImport({
+     @cInclude("X11/cursorfont.h");
+     @cInclude("X11/keysym.h");
+     @cInclude("X11/extensions/Xinerama.h");
++    @cInclude("X11/extensions/Xrandr.h");
+     @cInclude("X11/Xft/Xft.h");
+ });
+ 
