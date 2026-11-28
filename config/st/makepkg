@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ! -f .SRCINFO ]] || ! grep -Eq '^[[:space:]]*pkgbase = st$' .SRCINFO; then
+  exec /usr/bin/makepkg "$@"
+fi
+
+export MINARCH_ST_CONFIG
+MINARCH_ST_CONFIG=$(dirname "$(realpath "$0")")
+recipe=$(mktemp .minarch-st.XXXXXXXX)
+trap 'rm -f -- "$recipe"' EXIT
+cat PKGBUILD "$MINARCH_ST_CONFIG/customize.sh" > "$recipe"
+/usr/bin/makepkg "$@" -p "$recipe"

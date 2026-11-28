@@ -359,7 +359,7 @@ protocol. X11 client grabs and X11's broader security limitations still apply.
 
 The manifests are the source of truth:
 [official packages](install/packages), [AUR pins](install/packages-aur), and
-[local st package](config/st/PKGBUILD). On-demand tools consume disk space but
+[customized AUR st build](config/st/customize.sh). On-demand tools consume disk space but
 add no idle process merely by being installed.
 
 | Purpose | Direct official packages | Rationale / persistent activity |
@@ -392,7 +392,7 @@ add no idle process merely by being installed.
 | --- | --- |
 | oxwm-git | Pinned AUR recipe/source; Zig window manager with Minarch compatibility patches |
 | blesh-git | Pinned AUR recipe plus ble.sh/contrib source commits; interactive Bash editing |
-| st-minarch | Local recipe for st 0.9.3, scrollback/URL patch and Bash/ble.sh startup |
+| st | AUR package with a scrollback/URL patch and Bash/ble.sh startup |
 
 AUR packages are built directly with makepkg as the normal user; no AUR helper
 is required. Build dependencies may remain installed. Official dependencies may
@@ -454,7 +454,9 @@ RAM, CPU, boot-time, or battery-life claims.
 
 Run `update` in the terminal to upgrade packages. With Yay installed, it updates
 repository and AUR packages. Otherwise it uses `sudo pacman -Syu --noconfirm`
-for repository packages. Sudo may still ask for your password.
+for repository packages. Sudo may still ask for your password. Yay uses Minarch’s makepkg wrapper to
+apply the local st customizations when building an AUR st upgrade. If a new
+release breaks the patch, update the patch before retrying the upgrade.
 
 ```sh
 sudo pacman -Syu
@@ -463,11 +465,11 @@ cd ~/minarch && ./install.sh
 ```
 
 Use full Arch upgrades. Official packages follow the rolling repositories;
-the project is reproducible configuration with pinned AUR/st inputs, not a
+the project is reproducible configuration with pinned inputs for the reviewed AUR builds, not a
 frozen OS snapshot. Installed versions are recorded under
 `~/.local/state/minarch/packages-installed.txt`.
 
-To update AUR packages, review the recipes and source revisions, update their
+To update the pinned AUR packages, review the recipes and source revisions, update their
 pins, adapt local patches when needed, run `tests/validate-oxwm.sh`, and rerun
 the installer. Add official packages to the manifest and rerun. Removing a
 manifest entry does not uninstall an existing package.

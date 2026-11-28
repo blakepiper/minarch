@@ -74,10 +74,8 @@ build_package() (
   fi
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
-  if [[ $name == st-minarch || $name == xorg-server ]]; then
-    local recipe_dir=$name
-    [[ $name != st-minarch ]] || recipe_dir=st
-    cp -a "$ROOT/config/$recipe_dir/." "$work/"
+  if [[ $name == xorg-server ]]; then
+    cp -a "$ROOT/config/$name/." "$work/"
   else
     git clone --quiet "https://aur.archlinux.org/$name.git" "$work/aur"
     git -C "$work/aur" checkout --quiet --detach "$recipe"
@@ -171,9 +169,23 @@ install_local_packages() {
     log "Reviewed AUR build: $name"
     build_package "$name" "$recipe" "$upstream"
   done
-  identity=$(sha256sum "$ROOT/config/st/PKGBUILD" "$ROOT/config/st/config.h" \
-    "$ROOT/config/st/minarch-shell" "$ROOT/config/st/bashrc" \
-    "$ROOT/config/st/0001-scrollback-and-urls.patch" | sha256sum | cut -d ' ' -f1)
-  log 'Local patched st build'
-  build_package st-minarch "$identity"
 }
+
+install_st() (
+  local wrapper="$ROOT/config/st/makepkg"
+  local work archive
+  if [[ $(pacman -Qq st 2>/dev/null) != st ]]; then
+    log 'Build the AUR st package with Minarch customizations'
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    git clone --quiet https://aur.archlinux.org/st.git "$work"
+    cd "$work"
+    "$wrapper" --syncdeps --cleanbuild --clean
+    archive=$("$wrapper" --packagelist)
+    sudo pacman -U -- "$archive"
+  fi
+  yay -Pg --makepkg "$wrapper" --save >/dev/null
+  if pacman -Qq st-minarch-debug >/dev/null 2>&1; then
+    sudo pacman -R -- st-minarch-debug
+  fi
+)

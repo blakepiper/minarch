@@ -78,9 +78,6 @@ class AurManifestInput(Sandbox):
         (repo / "install/packages-aur").write_text(
             "# reviewed recipes\n\nfirst-package recipe-a source-a\n"
             "second-package recipe-b - # inline comment\n")
-        (repo / "config/st").mkdir(parents=True)
-        for name in ["PKGBUILD", "config.h", "0001-scrollback-and-urls.patch", "minarch-shell", "bashrc"]:
-            (repo / "config/st" / name).write_text("test fixture\n")
         calls = self.base / "calls"
         self.env["TEST_CALLS"] = str(calls)
         self.command("build-prompt", '''
@@ -94,14 +91,10 @@ ROOT=$2
 build_package() { build-prompt "$@"; }
 install_local_packages
 ''', "test", str(ROOT), str(repo)], env=self.env,
-            input="first-answer\nsecond-answer\nst-answer\n")
-        rows = calls.read_text().splitlines()
-        self.assertEqual(len(rows), 3)
-        self.assertEqual(rows[:2], ["first-package|recipe-a|source-a|first-answer",
-                                    "second-package|recipe-b|-|second-answer"])
-        name, identity, upstream, answer = rows[2].split("|")
-        self.assertEqual((name, upstream, answer), ("st-minarch", "-", "st-answer"))
-        self.assertTrue(identity)
+            input="first-answer\nsecond-answer\n")
+        self.assertEqual(calls.read_text().splitlines(),
+                         ["first-package|recipe-a|source-a|first-answer",
+                          "second-package|recipe-b|-|second-answer"])
 
 
 class ConfigSafety(Sandbox):
@@ -274,12 +267,12 @@ class LocalBuildCache(Sandbox):
         self.calls = self.base / "build-calls"
         self.env["TEST_CALLS"] = str(self.calls)
         self.state = self.base / "state"
-        self.stamp = self.state / "builds/st-minarch"
+        self.stamp = self.state / "builds/xorg-server"
         self.command("sudo", 'exec "$@"\n')
         self.command("makepkg", '''
 if [[ $1 == --packagelist ]]; then
   printf '%s/package.pkg.tar.zst\\n' "$PWD"
-  printf '%s/st-minarch-debug-0.9.3-4-x86_64.pkg.tar.zst\\n' "$PWD"
+  printf '%s/xorg-server-debug-0.9.3-4-x86_64.pkg.tar.zst\\n' "$PWD"
 else
   echo build >> "$TEST_CALLS"
   touch package.pkg.tar.zst
@@ -287,7 +280,7 @@ fi
 ''')
         self.command("pacman", '''
 case $1 in
-  -Q) echo 'st-minarch 0.9.3-4' ;;
+  -Q) echo 'xorg-server 0.9.3-4' ;;
   -U)
     printf '%s\\n' "$*" >> "$TEST_CALLS"
     [[ ${FAIL_INSTALL:-0} == 0 ]] || exit 1
@@ -305,13 +298,13 @@ esac
 ROOT=$1 STATE=$2
 source "$ROOT/install/common.sh"
 source "$ROOT/install/packages.sh"
-build_package st-minarch "$3"
+build_package xorg-server "$3"
 ''', "test", str(ROOT), str(self.state), identity],
             env=dict(self.env, FAIL_INSTALL=str(int(fail))), text=True, capture_output=True)
 
     def test_changed_same_version_reinstalls_and_legacy_stamp_expires(self):
         self.stamp.parent.mkdir(parents=True)
-        self.stamp.write_text('recipe-a:- st-minarch 0.9.3-4\n')
+        self.stamp.write_text('recipe-a:- xorg-server 0.9.3-4\n')
         for identity in ['recipe-a', 'recipe-a', 'recipe-b']:
             result = self.build(identity)
             self.assertEqual(result.returncode, 0, result.stderr)
