@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 install_packages() {
-  local -a packages hardware
-  mapfile -t packages < <(read_manifest "$ROOT/install/packages")
+  local package
+  local -a packages=() hardware manifest
+  mapfile -t manifest < <(read_manifest "$ROOT/install/packages")
+  for package in "${manifest[@]}"; do
+    # Let sysupgrade replace the local Xorg build only when Arch ships a newer version.
+    if [[ $package == xorg-server ]] && pacman -Qq xorg-server >/dev/null 2>&1; then
+      continue
+    fi
+    packages+=("$package")
+  done
   mapfile -t hardware < <(hardware_packages)
   log 'Official packages: full upgrade and --needed installation'
   sudo pacman -Syu --needed -- "${packages[@]}" "${hardware[@]}"
@@ -32,8 +40,10 @@ build_package() (
   fi
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
-  if [[ $name == st-minarch ]]; then
-    cp -a "$ROOT/config/st/." "$work/"
+  if [[ $name == st-minarch || $name == xorg-server ]]; then
+    local recipe_dir=$name
+    [[ $name != st-minarch ]] || recipe_dir=st
+    cp -a "$ROOT/config/$recipe_dir/." "$work/"
   else
     git clone --quiet "https://aur.archlinux.org/$name.git" "$work/aur"
     git -C "$work/aur" checkout --quiet --detach "$recipe"
@@ -94,6 +104,26 @@ SOURCES
   installed=$(pacman -Q "$name")
   printf '%s %s\n' "$identity" "$installed" > "$stamp"
 )
+
+install_xorg_tearfree() {
+  local repo_version installed identity
+  local stock_version=21.1.26-1 patched_version=21.1.26-1.2
+  # Only rebuild the Arch release this backport was tested against.
+  repo_version=$(pacman -Spdd --print-format '%v' -- xorg-server)
+  if [[ $repo_version != "$stock_version" ]]; then
+    printf 'Arch Xorg is %s. The TearFree backport targets %s.\n' "$repo_version" "$stock_version"
+    return
+  fi
+  installed=$(pacman -Q xorg-server)
+  if (( $(vercmp "${installed#* }" "$stock_version") < 0 ||
+        $(vercmp "${installed#* }" "$patched_version") > 0 )); then
+    printf 'Keeping installed %s.\n' "$installed"
+    return
+  fi
+  identity=$(sha256sum "$ROOT"/config/xorg-server/* | sha256sum | cut -d ' ' -f1)
+  log 'Local Xorg build with modesetting TearFree'
+  build_package xorg-server "$identity"
+}
 
 install_local_packages() {
   local name recipe upstream identity entry

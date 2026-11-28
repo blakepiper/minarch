@@ -72,6 +72,14 @@ configures input and external displays, starts session services, and ends in
 `exec oxwm`. Picom defaults to fully opaque windows. Shadows, fading, blur, and
 rounded corners are disabled.
 
+The installer backports Xorg's TearFree support for Arch's Xorg 21.1.26-1.
+The modesetting driver enables it on primary screens using glamor, including
+outputs connected after login. Xorg still selects its display driver normally.
+To override the defaults, set the modesetting driver's `TearFree` and
+`PageFlip` options in your local Xorg configuration. Restart the X session
+after installation and look for `TearFree: enabled` in the Xorg log.
+A newer Arch Xorg package supersedes the backport during a system upgrade.
+
 The installer and session helpers honor `XDG_CONFIG_HOME`, falling back to
 `~/.config`. X startup imports the XDG config/data/state/cache directories into
 the user service environment. Picom's launcher resolves its config there too.

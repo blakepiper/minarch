@@ -1,0 +1,56 @@
+--- a/hw/xfree86/drivers/modesetting/driver.c
++++ b/hw/xfree86/drivers/modesetting/driver.c
+@@ -1206,6 +1206,7 @@
+     int ret;
+     int bppflags, connector_count;
+     int defaultdepth, defaultbpp;
++    Bool tearfree;
+ 
+     if (pScrn->numEntities != 1)
+         return FALSE;
+@@ -1344,8 +1345,12 @@
+         }
+     }
+ 
++    /* Give TearFree control of scanout on accelerated primary screens. */
++    tearfree = xf86ReturnOptValBool(ms->drmmode.Options, OPTION_TEARFREE,
++                                  !pScrn->is_gpu && ms->drmmode.glamor);
+     ms->drmmode.pageflip =
+-        xf86ReturnOptValBool(ms->drmmode.Options, OPTION_PAGEFLIP, TRUE);
++        xf86ReturnOptValBool(ms->drmmode.Options, OPTION_PAGEFLIP,
++                            !(tearfree && !pScrn->is_gpu && ms->drmmode.glamor));
+ 
+     pScrn->capabilities = 0;
+     ret = drmGetCap(ms->fd, DRM_CAP_PRIME, &value);
+@@ -1381,7 +1386,7 @@
+                "Atomic modesetting %sabled\n", ms->atomic_modeset ? "en" : "dis");
+ 
+     /* TearFree requires glamor and, if PageFlip is enabled, universal planes */
+-    if (xf86ReturnOptValBool(ms->drmmode.Options, OPTION_TEARFREE, FALSE)) {
++    if (tearfree) {
+         if (pScrn->is_gpu) {
+             xf86DrvMsg(pScrn->scrnIndex, X_WARNING,
+                        "TearFree cannot synchronize PRIME; use 'PRIME Synchronization' instead\n");
+--- a/hw/xfree86/drivers/modesetting/modesetting.man
++++ b/hw/xfree86/drivers/modesetting/modesetting.man
+@@ -68,8 +68,7 @@
+ One of \*qglamor\*q or \*qnone\*q.  Default: glamor.
+ .TP
+ .BI "Option \*qPageFlip\*q \*q" boolean \*q
+-Enable DRI3 page flipping.  The default is
+-.B on.
++Enable DRI3 page flipping. Defaults to on when TearFree is inactive.
+ .TP
+ .BI "Option \*qVariableRefresh\*q \*q" boolean \*q
+ Enables support for enabling variable refresh on the Screen's CRTCs
+@@ -117,8 +116,8 @@
+ as rotated and scaled CRTCs. When PageFlip is enabled, fullscreen DRI
+ applications will still have the discretion to not use tearing prevention.
+ .br
+-The default is
+-.B off.
++TearFree defaults to on for primary screens using glamor. In that case
++PageFlip defaults to off so TearFree handles scanout.
+ .TP
+ .SH "SEE ALSO"
+ @xservername@(@appmansuffix@), @xconfigfile@(@filemansuffix@), Xserver(@appmansuffix@),

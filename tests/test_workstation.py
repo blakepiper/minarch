@@ -282,6 +282,34 @@ build_package st-minarch "$3"
         self.assertEqual(self.calls.read_text().splitlines().count('build'), 3)
 
 
+class XorgTearFreeInstall(Sandbox):
+    def test_only_matching_arch_release_gets_rebuilt(self):
+        self.command("pacman", '''
+case $1 in
+  -Spdd) printf '%s\\n' "$TEST_REPO_VERSION" ;;
+  -Q) printf 'xorg-server %s\\n' "$TEST_INSTALLED_VERSION" ;;
+  *) exit 2 ;;
+esac
+''')
+        for repo, installed, expect_build in [
+            ("21.1.26-1", "21.1.26-1", True),
+            ("21.1.26-1", "21.1.26-1.2", True),
+            ("21.1.26-1", "21.1.25-2", False),
+            ("21.1.26-1", "21.1.26-2", False),
+            ("21.1.26-2", "21.1.26-2", False),
+        ]:
+            with self.subTest(repo=repo, installed=installed):
+                result = run(["bash", "-euo", "pipefail", "-c", '''
+ROOT=$1
+source "$ROOT/install/common.sh"
+source "$ROOT/install/packages.sh"
+build_package() { printf 'build %s\\n' "$1"; }
+install_xorg_tearfree
+''', "test", str(ROOT)], env=dict(self.env, TEST_REPO_VERSION=repo,
+                                  TEST_INSTALLED_VERSION=installed))
+                self.assertEqual("build xorg-server" in result.stdout.splitlines(), expect_build)
+
+
 class ConfigPaths(Sandbox):
     def test_installed_picom_launcher_uses_config_home_with_spaces(self):
         custom = self.home / 'custom config'

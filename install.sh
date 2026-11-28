@@ -49,6 +49,7 @@ source "$ROOT/install/packages.sh"
 source "$ROOT/install/system.sh"
 check_greetd_conflicts
 install_packages
+install_xorg_tearfree
 install_local_packages
 install_system
 install_user

@@ -10,9 +10,11 @@ scripts+=(etc/systemd/system-sleep/minarch-unlock)
 scripts+=(config/minarch/hardware.conf)
 for script in "${scripts[@]}"; do bash -n "$script"; done
 shellcheck -x "${scripts[@]}"
-bash -n config/st/PKGBUILD
-# makepkg supplies these metadata/environment variables by contract.
-shellcheck -s bash -e SC2034,SC2154 config/st/PKGBUILD
+for recipe in config/{st,xorg-server}/PKGBUILD; do
+  bash -n "$recipe"
+  # makepkg supplies these metadata/environment variables by contract.
+  shellcheck -s bash -e SC2034,SC2154 "$recipe"
+done
 # Optional unittest selectors (for example ConfigSafety) narrow the test run.
 python3 tests/test_workstation.py "$@"
 if command -v oxwm >/dev/null; then
