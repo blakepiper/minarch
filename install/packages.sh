@@ -174,7 +174,8 @@ install_local_packages() {
 install_st() (
   local wrapper="$ROOT/config/st/makepkg"
   local work archive
-  if [[ $(pacman -Qq st 2>/dev/null) != st ]]; then
+  if [[ $(pacman -Qq st 2>/dev/null) != st ]] ||
+      ! cmp -s "$ROOT/config/st/bashrc" /usr/share/minarch/bashrc; then
     log 'Build the AUR st package with Minarch customizations'
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT

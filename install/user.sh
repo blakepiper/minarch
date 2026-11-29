@@ -21,6 +21,8 @@ install_user() {
       b7065b3496a77143025bdbe980b03df09345042d0a735cc8e298776ed0308e7c
     upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \
       faf4c79b4d19f1a2625b1610b36efa62965b4e2a1a50add05db55c36c1742583
+    upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \
+      3bb5369b324a18c21df31d862ac80007ddefc957adebc364f0ec7de2f7182dea
   fi
   install_config "$ROOT/config/minarch/hardware.conf" "$config_home/minarch/hardware.conf"
   install_config "$ROOT/config/oxwm" "$config_home/oxwm"

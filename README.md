@@ -179,7 +179,9 @@ captures the mouse. Alternate-screen applications retain their own scrolling.
 The st package launches Bash through `minarch-shell` and
 `/usr/share/minarch/bashrc`. It loads your existing `~/.bashrc`, then enables
 ble.sh if needed for highlighting, suggestions, and history search. This works
-with preserved user startup files. `st -e ...` still runs the requested command,
+with preserved user startup files. For a static, single-line prompt, st can
+display it while ble.sh initializes and queue early keystrokes for ble.sh.
+`st -e ...` still runs the requested command,
 and the account's login shell is unchanged. For TTY access to Minarch helpers,
 ensure your Bash configuration exports `PATH="$HOME/.local/bin:$PATH"`.
 X sessions already set that path.

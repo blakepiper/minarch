@@ -12,7 +12,35 @@ if ! alias update >/dev/null 2>&1; then
 fi
 # The user's startup may already have loaded ble.sh.
 if [[ ! ${BLE_VERSION-} && -r /usr/share/blesh/ble.sh ]]; then
+  _minarch_tty_mode=
+  # Preview static, single-line prompts. Leave custom prompt hooks and
+  # substitutions to Bash/ble.sh so they run only at the normal prompt.
+  if [[ ${TERM-} == st-256color && -t 0 && -t 2 &&
+        ! ${BASH_EXECUTION_STRING+x} && ! ${PROMPT_COMMAND[*]-} &&
+        ${PS1//\\\$/} != *['$`']* ]]; then
+    _minarch_prompt=${PS1@P}
+    if [[ $_minarch_prompt && $_minarch_prompt != *[![:print:]]* ]] &&
+        (( ${#_minarch_prompt} < ${COLUMNS:-80} )) &&
+        _minarch_tty_mode=$(stty -g) && stty -echo; then
+      # The tty queues early keystrokes for ble.sh. Leave the cursor at the
+      # end of the prompt so its first redraw does not make the cursor jump.
+      printf '%s' "$_minarch_prompt" >&2
+    else
+      _minarch_tty_mode=
+    fi
+    unset _minarch_prompt
+  fi
   # shellcheck disable=SC1091,SC1094
   source -- /usr/share/blesh/ble.sh --attach=none
-  [[ ! ${BLE_VERSION-} ]] || ble-attach
+  if [[ $_minarch_tty_mode ]]; then
+    stty "$_minarch_tty_mode"
+    # These are the widths detected by ble.sh in this st build. Its width
+    # probes would erase the preview before the first redraw.
+    [[ ${bleopt_char_width_mode-} != auto ]] || bleopt char_width_mode=west
+    [[ ${bleopt_char_width_version-} != auto ]] || bleopt char_width_version=16.0
+  fi
+  if [[ ! ${BLE_VERSION-} ]] || ! ble-attach; then
+    [[ ! $_minarch_tty_mode ]] || printf '\r\033[K\033[?25h' >&2
+  fi
+  unset _minarch_tty_mode
 fi

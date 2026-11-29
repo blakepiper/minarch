@@ -164,9 +164,15 @@ class ConfigSafety(Sandbox):
     def test_rerun_upgrades_stock_update_alias_and_keeps_gtk_preferences(self):
         bashrc = self.home / ".bashrc"
         current = (ROOT / "config/bash/bashrc").read_text()
-        start = current.index("if command -v yay")
-        end = current.index("if [[ -r /usr/share/bash-completion", start)
-        previous = current[:start] + "alias update='yay -Syu --noconfirm'\n" + current[end:]
+        previous = current.replace(
+            "# The st package handles ble.sh after reading this file.",
+            "# Attach ble.sh after the prompt is configured, when the AUR package exists.",
+        ).replace('${BASH_SOURCE[1]-} != /usr/share/minarch/bashrc && ', "").replace(
+            '${BASH_SOURCE[1]-} == /usr/share/minarch/bashrc || ', ""
+        )
+        start = previous.index("if command -v yay")
+        end = previous.index("if [[ -r /usr/share/bash-completion", start)
+        previous = previous[:start] + "alias update='yay -Syu --noconfirm'\n" + previous[end:]
         bashrc.write_text(previous)
         gtk = self.home / ".config/gtk-3.0/settings.ini"
         gtk.parent.mkdir(parents=True)
