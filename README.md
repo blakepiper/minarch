@@ -62,7 +62,8 @@ details and replacement behavior.
 
 After a full installation, reboot. Tuigreet appears on VT1. Sign in with
 your Linux account and it starts Minarch through `startx`. Logging out
-returns to the greeter. The installer selects
+switches to the text login on tty2. Press **Ctrl+Alt+F1** to return to the
+greeter. The installer selects
 `graphical.target` as the boot target and uses a separate Minarch greetd
 configuration. An enabled display manager must be disabled before switching.
 Press **Ctrl+Alt+F2** for a recovery TTY. To return to text login on the next
@@ -74,8 +75,8 @@ You can also launch Minarch manually from a local TTY with `startx`.
 Quitting a manually started session returns to the TTY.
 
 [Session startup](config/session/xinitrc) imports the local logind session,
-configures input and external displays, starts session services, and ends in
-`exec oxwm`. Picom defaults to fully opaque windows. Shadows, fading, blur, and
+configures input and external displays, starts session services, and runs
+OXWM. Picom defaults to fully opaque windows. Shadows, fading, blur, and
 rounded corners are disabled.
 
 The installer backports Xorg's TearFree support for Arch's Xorg 21.1.26-1.
@@ -143,7 +144,7 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 | Alt+N | Cycle native layouts |
 | Alt+R | Select dwindle layout |
 | Alt+C | Select classic master/stack tiling |
-| Alt+Shift+Q | Native immediate quit; the confirmed control-menu logout invokes this binding |
+| Super+Shift+Q / Alt+Shift+Q | Quit OXWM and return to a text console |
 | Alt+Shift+S | Drag-select, save PNG, copy exact saved PNG |
 | Print | Full-screen PNG, save + clipboard |
 | Alt+Print | Focused-window PNG, save + clipboard |

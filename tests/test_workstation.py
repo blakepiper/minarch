@@ -151,7 +151,10 @@ class ConfigSafety(Sandbox):
         target.parent.mkdir(parents=True)
         current = (ROOT / "config/oxwm/config.lua").read_text()
         previous = "".join(line for line in current.splitlines(keepends=True)
-                           if line.strip() != "underline = true,")
+                           if line.strip() not in {
+                               "underline = true,",
+                               'oxwm.key.bind({ "Mod4", "Shift" }, "Q", oxwm.quit())',
+                           })
         target.write_text(previous)
         custom = target.with_name("custom.lua")
         custom.write_text("-- user file\n")

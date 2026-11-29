@@ -31,7 +31,7 @@ if command -v fc-match >/dev/null; then
   done
 fi
 [[ -x /usr/bin/minarch-shell ]] && pass 'st Bash/ble.sh launcher' || fail 'Missing st shell launcher'
-grep -Eq '^exec oxwm[[:space:]]*$' "$HOME/.xinitrc" && pass 'xinit launches oxwm' || fail 'xinit must exec oxwm'
+grep -Eq '^oxwm([[:space:]]|$)' "$HOME/.xinitrc" && pass 'xinit launches oxwm' || fail 'xinit must launch oxwm'
 check_file "$config/oxwm/config.lua"
 if command -v oxwm >/dev/null; then
   oxwm --validate "$config/oxwm/config.lua" && pass 'OXWM validation' || fail 'OXWM validation'

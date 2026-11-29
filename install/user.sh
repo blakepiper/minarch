@@ -7,6 +7,8 @@ install_user() {
   if [[ ${REPLACE_CONFIG:-false} != true ]]; then
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
       6d91871191ad6f0ffce40559539d6443f7e81281b7c31f0ea81025af6cbec2df
+    upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
+      071f306199af5de44643327cdb0fb1a80d1594e5c9967a051a913751c57a4fa5
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       08249da07775ece4975c5bfba6dc780659f29262fd85ad4c978e9795ea79d92b
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
@@ -19,6 +21,8 @@ install_user() {
       3fe854e6c88836609f494bcc8d86e44125b79ec398ed19ec444cd5bd641823a5
     upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
       b7065b3496a77143025bdbe980b03df09345042d0a735cc8e298776ed0308e7c
+    upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
+      0d84ea0f8ccbe74445565562e9dcc2aaa0570f39b3ef575c6e825db81ecaec62
     upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \
       faf4c79b4d19f1a2625b1610b36efa62965b4e2a1a50add05db55c36c1742583
     upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \

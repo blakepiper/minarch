@@ -113,6 +113,7 @@ oxwm.key.bind({ mod }, "N", oxwm.layout.cycle())
 -- The control menu sends this native quit binding after confirmation. OXWM
 -- currently has no external quit IPC. No window geometry is simulated.
 oxwm.key.bind({ mod, "Shift" }, "Q", oxwm.quit())
+oxwm.key.bind({ "Mod4", "Shift" }, "Q", oxwm.quit())
 oxwm.key.bind({ mod, "Shift" }, "S", oxwm.spawn("minarch-notify-failure 'Screenshot failed' screenshot-region"))
 oxwm.key.bind({}, "Print", oxwm.spawn("minarch-notify-failure 'Screenshot failed' screenshot-region --full"))
 oxwm.key.bind({ "Mod1" }, "Print", oxwm.spawn("minarch-notify-failure 'Screenshot failed' screenshot-region --window"))
