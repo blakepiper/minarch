@@ -588,7 +588,8 @@ class Window(Gtk.ApplicationWindow):
         settings = self.card(body, "Display arrangement")
         enabled = [item for item in connected if item["enabled"]]
         current_layout = "mirror" if len(enabled) > 1 and all(
-            (item["x"], item["y"]) == (enabled[0]["x"], enabled[0]["y"]) for item in enabled) else "extend"
+            (item["x"], item["y"], item["mode"]) == (enabled[0]["x"], enabled[0]["y"], enabled[0]["mode"])
+            for item in enabled) else "extend"
         self.display_layout = combo([("extend", "Extend"), ("mirror", "Mirror")], current_layout)
         self.connect_control(self.display_layout, "changed", lambda *_: self.display_changed())
         self.row(settings, "Layout", self.display_layout, "Mirroring shares a resolution; each display keeps its own refresh rate.")
@@ -725,7 +726,7 @@ class Window(Gtk.ApplicationWindow):
         def apply():
             if self.demo:
                 self.demo.transparency = enabled
-                self.preferences.update("transparency", None if enabled else False)
+                self.preferences.update("transparency", True if enabled else None)
             else:
                 core.set_transparency(enabled, self.preferences)
         def finished(_, error=False):
@@ -799,9 +800,11 @@ class Window(Gtk.ApplicationWindow):
                 return process
             def failed(error):
                 self.applying_display = False
-                self.display_apply.set_sensitive(self.dirty_display)
+                self.dirty_display = False
                 self.display_restore.set_sensitive(True)
+                self.invalidate("display")
                 self.notify(str(error), True)
+                self.refresh()
             self.run(begin, self.confirm_display, failed)
         self.attempt(start)
 
@@ -1184,7 +1187,7 @@ class Window(Gtk.ApplicationWindow):
         self.power_mode_card.pack_start(self.power_mode_status, False, False, 0)
         self.battery_card = self.card(body, "Battery")
         card = self.card(body, "Screen")
-        self.blank_minutes = spin(0, 0, 1440)
+        self.blank_minutes = spin(0, 0, core.MAX_DPMS_SECONDS / 60)
         self.blank_minutes.set_digits(2)
         self.blank_minutes.set_sensitive(False)
         self.row(card, "Screen-off delay (minutes)", self.blank_minutes, "Minutes of inactivity. Zero keeps the display on.")
@@ -1283,8 +1286,7 @@ class Window(Gtk.ApplicationWindow):
         self.blank_apply.set_sensitive(False)
         self.blank_restore.set_sensitive(False)
         def apply():
-            self.command("xset", "+dpms")
-            self.command("xset", "dpms", 0, 0, seconds)
+            core.set_screen_off_delay(seconds, run=self.command)
             self.preferences.update("blank_seconds", None if restore else seconds)
         def finished(_, error=False):
             self.saving_blank = False
@@ -1390,7 +1392,10 @@ class Window(Gtk.ApplicationWindow):
         if device["key"] in self.pending_inputs:
             return
         controls = self.input_controls[device["key"]][1]
-        values = self.defaults.get("input", {}).get("touchpad" if device["touchpad"] else "mouse", {"speed": 0, "natural": True}) if restore else {
+        stock = {"speed": 0, "natural": True}
+        if device["touchpad"]:
+            stock["tapping"] = True
+        values = self.defaults.get("input", {}).get("touchpad" if device["touchpad"] else "mouse", stock) if restore else {
             key: widget.get_value() if key == "speed" else widget.get_active() for key, widget in controls.items()}
         values = {key: value for key, value in values.items() if key in controls}
         self.pending_inputs.add(device["key"])
@@ -1405,9 +1410,7 @@ class Window(Gtk.ApplicationWindow):
                 if not live:
                     raise SettingsError("This pointing device was disconnected.")
                 core.set_input(live, values)
-            saved = self.preferences.read().get("input_devices", {})
-            saved.pop(device["key"], None) if restore else saved.update({device["key"]: values})
-            self.preferences.update("input_devices", saved or None)
+            self.preferences.update_input_device(device["key"], None if restore else values)
         def finished(_, error=False):
             self.pending_inputs.discard(device["key"])
             if error:

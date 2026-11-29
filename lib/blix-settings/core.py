@@ -95,10 +95,24 @@ class Preferences:
         return value
 
     def update(self, key, value):
+        self._update(key, lambda _: value)
+
+    def update_input_device(self, device, values):
+        def update(saved):
+            devices = dict(saved or {})
+            if values is None:
+                devices.pop(device, None)
+            else:
+                devices[device] = values
+            return devices or None
+        self._update("input_devices", update)
+
+    def _update(self, key, change):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with (self.path.parent / ".settings.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state = self.read()
+            value = change(state.get(key))
             if value is None:
                 state.pop(key, None)
             else:
@@ -473,7 +487,8 @@ def display_args(plan, snapshot=False, available=()):
         elif item["scale"] == 1:
             args += ["--transform", "none"]
         else:
-            width, height = mode_size(item["mode"], item["rotation"], item["scale"])
+            # RandR applies the transform in mode coordinates before rotation.
+            width, height = mode_size(item["mode"], scale=item["scale"])
             args += ["--scale-from", f"{width}x{height}"]
         x, y = (0, 0) if plan.get("layout") == "mirror" else (item["x"], item["y"])
         args += ["--pos", f"{x}x{y}"]
@@ -490,7 +505,33 @@ def snapshot_display(available):
     return plan
 
 
-def restore_display(snapshot):
+def apply_display_layout(plan, args):
+    try:
+        command("xrandr", *args)
+    except SettingsError as error:
+        if "BadMatch" not in str(error) or "RRSetScreenSize" not in str(error):
+            raise
+        # Some drivers still need room for the unscaled scanout when resizing.
+        width = height = 0
+        for item in plan["outputs"]:
+            if not item["enabled"]:
+                continue
+            x, y = (0, 0) if plan["layout"] == "mirror" else (item["x"], item["y"])
+            native = mode_size(item["mode"], item["rotation"])
+            scaled = mode_size(item["mode"], item["rotation"], item["scale"])
+            width = max(width, x + max(native[0], scaled[0]))
+            height = max(height, y + max(native[1], scaled[1]))
+        command("xrandr", "--fb", f"{width}x{height}", *args)
+
+
+def current_framebuffer():
+    match = re.search(r"^Screen .*?\bcurrent (\d+) x (\d+)", command("xrandr", "--current"))
+    if not match:
+        raise SettingsError("Could not read the current XRandR framebuffer size.")
+    return "x".join(match.groups())
+
+
+def restore_display(snapshot, framebuffer):
     available = outputs()
     names = {item["name"] for item in available if item["connected"]}
     restored = {"layout": "extend", "outputs": [item for item in snapshot["outputs"] if item["name"] in names]}
@@ -500,7 +541,20 @@ def restore_display(snapshot):
         return
     if not any(item["primary"] for item in active):
         active[0]["primary"] = True
-    command("xrandr", *display_args(restored, snapshot=True, available=available))
+    args = display_args(restored, snapshot=True, available=available)
+    try:
+        command("xrandr", "--fb", framebuffer, *args)
+    except SettingsError as error:
+        if "BadMatch" not in str(error) or "RRSetScreenSize" not in str(error):
+            raise
+        # Active scanouts can block a shrink even when their transforms fit.
+        disable = [arg for item in available if item["enabled"]
+                   for arg in ("--output", item["name"], "--off")]
+        command("xrandr", "--fb", current_framebuffer(), *disable)
+        try:
+            command("xrandr", "--fb", framebuffer, *args)
+        except SettingsError:
+            apply_display_layout(restored, args)
 
 
 def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, seconds=15):
@@ -515,6 +569,7 @@ def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, s
         available = outputs()
         plan = validate_display(request["plan"], available)
         previous = snapshot_display(available)
+        framebuffer = current_framebuffer()
         def interrupted(*_):
             raise SettingsError("The display preview was interrupted.")
         signal.signal(signal.SIGTERM, interrupted)
@@ -522,7 +577,7 @@ def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, s
         atomic_json(marker, {"pid": os.getpid(), "expires": time.time() + seconds + 15})
         kept = False
         try:
-            command("xrandr", *display_args(plan, available=available))
+            apply_display_layout(plan, display_args(plan, available=available))
             restore_nightlight_after_layout_change()
             deadline = time.monotonic() + seconds
             print(json.dumps({"ready": True, "seconds": seconds}), file=output_stream, flush=True)
@@ -535,7 +590,7 @@ def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, s
         finally:
             try:
                 if not kept:
-                    restore_display(previous)
+                    restore_display(previous, framebuffer)
                     restore_nightlight_after_layout_change()
             finally:
                 marker.unlink(missing_ok=True)
@@ -585,6 +640,15 @@ def saved_display(available, saved):
 
 def apply_saved_display(fresh_session=False):
     root = runtime_root()
+    with (root / "display.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 3
+        return _apply_saved_display(root, fresh_session)
+
+
+def _apply_saved_display(root, fresh_session):
     marker = read_json(root / "display-preview.json")
     if marker and marker.get("expires", 0) > time.time():
         try:
@@ -639,7 +703,10 @@ def apply_saved_display(fresh_session=False):
                     pass  # Older connectors may not expose this link property.
     args = display_args(plan, snapshot=preserve_transform, available=available)
     try:
-        command("xrandr", *args)
+        if preserve_transform:
+            command("xrandr", *args)
+        else:
+            apply_display_layout(plan, args)
     except SettingsError:
         # Dock bandwidth can reject an advertised maximum. Let XRandR choose
         # timings independently at each output's requested resolution.
@@ -650,7 +717,10 @@ def apply_saved_display(fresh_session=False):
             else:
                 retry.append(args[index])
                 index += 1
-        command("xrandr", *retry)
+        if preserve_transform:
+            command("xrandr", *retry)
+        else:
+            apply_display_layout(plan, retry)
     if stale:
         applied = outputs()
         expected = {item["name"] for item in plan["outputs"] if item["enabled"]}
@@ -698,6 +768,7 @@ def set_input(device, values):
     for key, value in values.items():
         if key not in allowed or not allowed[key][1](value):
             raise SettingsError("The saved pointing-device setting is invalid.")
+    for key, value in values.items():
         if key != "speed" and device.get(key) is None:
             continue
         command("xinput", "set-prop", device["id"], allowed[key][0], int(value) if isinstance(value, bool) else value)
@@ -712,6 +783,16 @@ def apply_input_preferences():
             set_input(device, saved[device["key"]])
 
 
+MAX_DPMS_SECONDS = 65535
+
+
+def set_screen_off_delay(seconds, run=command):
+    if type(seconds) is not int or not 0 <= seconds <= MAX_DPMS_SECONDS:
+        raise SettingsError("The screen-off timer is outside the X11 range.")
+    run("xset", "+dpms")
+    run("xset", "dpms", 0, 0, seconds)
+
+
 def apply_session_preferences():
     saved = Preferences().read()
     keyboard = saved.get("keyboard")
@@ -724,8 +805,8 @@ def apply_session_preferences():
     if blank is not None:
         if not isinstance(blank, int) or not 0 <= blank <= 86400:
             raise SettingsError("The saved screen-off timer is invalid.")
-        command("xset", "+dpms")
-        command("xset", "dpms", 0, 0, blank)
+        # Older releases accepted delays up to 24 hours.
+        set_screen_off_delay(min(blank, MAX_DPMS_SECONDS), run=command)
     apply_input_preferences()
 
     profile = saved.get("power_mode")

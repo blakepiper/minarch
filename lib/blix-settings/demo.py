@@ -1,17 +1,18 @@
 """In-memory preview devices, also used by the GTK interaction checks."""
 import copy
 
-from core import POWER_PROFILES, parse_outputs, default_display
+from core import POWER_PROFILES, Preferences, parse_outputs, default_display
 
 
-class DemoPreferences:
+class DemoPreferences(Preferences):
     def __init__(self):
         self.state = {}
 
     def read(self):
         return copy.deepcopy(self.state)
 
-    def update(self, key, value):
+    def _update(self, key, change):
+        value = change(self.state.get(key))
         if value is None:
             self.state.pop(key, None)
         else:

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Isolated integration checks; never installs packages or touches the live home."""
+import fcntl
 import hashlib
 import json
 import os
@@ -372,9 +373,12 @@ class ConfigPaths(Sandbox):
         launcher = next(line.removeprefix('ExecStart=') for line in unit.splitlines()
                         if line.startswith('ExecStart=')).replace('%h', str(self.home))
         self.command('picom', 'printf "%s\\n" "$@"\n')
+        source = custom / 'picom/picom.conf'
+        source.write_text(source.read_text() + '\n# custom XDG configuration\n')
+        generated = self.base / f'blix-settings-{os.getuid()}' / 'picom.conf'
         result = run([launcher], env=self.env)
-        self.assertEqual(result.stdout.splitlines(), ['--config', str(custom / 'picom/picom.conf')])
-        self.assertTrue((custom / 'picom/picom.conf').is_file())
+        self.assertEqual(result.stdout.splitlines(), ['--config', str(generated)])
+        self.assertEqual(generated.read_text(), source.read_text())
         env = dict(self.env)
         env.pop('XDG_CONFIG_HOME')
         result = run([launcher], env=env)
@@ -508,7 +512,10 @@ fi
         self.calls.unlink()
         self.profile.write_text("keyboard_name=''\nmirror_output=''\n")
         run([str(ROOT / 'bin/minarch-hardware-hotplug')], env=self.env)
-        self.assertFalse(self.calls.exists())
+        self.assertEqual(self.calls.read_text().splitlines(), [
+            'systemctl --user try-reload-or-restart minarch-nightlight.service',
+        ])
+        self.calls.unlink()
         self.profile.unlink()
         run([str(ROOT / 'bin/minarch-hardware-hotplug'), '--once'], env=self.env)
         self.assertFalse(self.calls.exists())
@@ -548,6 +555,36 @@ class SavedDisplays(Sandbox):
         return {"name": name, "connected": True, "modes": {"1920x1080": ["60"]},
                 "preferred": "1920x1080"}
 
+    def test_screen_size_bad_match_retries_with_room_for_native_modes(self):
+        plan = {"layout": "extend", "outputs": [
+            {"name": "DP-1-4-4", "enabled": True, "primary": False, "mode": "2560x1440",
+             "rate": "144.00", "rotation": "normal", "scale": 1.5, "x": 0, "y": 0},
+            {"name": "eDP-1", "enabled": True, "primary": True, "mode": "1920x1200",
+             "rate": "60.00", "rotation": "normal", "scale": 1.5, "x": 2560, "y": 0},
+        ]}
+        args = core.display_args(plan)
+        with patch.object(core, "command", side_effect=[
+            core.SettingsError("BadMatch (RRSetScreenSize)"), "",
+        ]) as command:
+            core.apply_display_layout(plan, args)
+        self.assertEqual(command.call_count, 2)
+        self.assertEqual(command.call_args_list[0].args, ("xrandr", *args))
+        self.assertEqual(command.call_args_list[1].args, ("xrandr", "--fb", "4480x1440", *args))
+
+    def test_portrait_scale_from_uses_unrotated_mode_dimensions(self):
+        output = self.display("HDMI-1")
+        plan = core.default_display([output], {"layout": "extend", "primaryRotation": "left"})
+        args = core.display_args(plan)
+        self.assertEqual(args[args.index("--scale-from") + 1], "1280x720")
+        self.assertEqual(core.mode_size(output["preferred"], "left", 1.5), (720, 1280))
+
+    def test_hotplug_skips_an_active_display_transaction(self):
+        with patch.dict(os.environ, self.env), patch.object(core, "outputs") as outputs:
+            with (core.runtime_root() / "display.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self.assertEqual(core.apply_saved_display(), 3)
+            outputs.assert_not_called()
+
     def test_internal_panel_mode_preserves_scaled_desktop_geometry(self):
         output = self.display("eDP-1")
         output.update(modes={"1920x1200": ["60.00"], "1280x800": ["59.91"]}, preferred="1920x1200")
@@ -564,9 +601,9 @@ class SavedDisplays(Sandbox):
         available = [self.display("DP-1"), saved_output, self.display("DP-2")]
         restored = core.saved_display(available, saved)
         self.assertEqual({item["name"]: item["x"] for item in restored["outputs"]},
-                         {"HDMI-1": 200, "DP-1": 1480, "DP-2": 3016})
+                         {"HDMI-1": 200, "DP-1": 1480, "DP-2": 2760})
 
-    def test_fresh_session_defaults_to_125_percent_zoom(self):
+    def test_fresh_session_defaults_to_150_percent_zoom(self):
         available = [self.display("HDMI-1"), self.display("DP-1")]
         with (patch.dict(os.environ, self.env),
               patch.object(core, "outputs", return_value=available),
@@ -575,8 +612,8 @@ class SavedDisplays(Sandbox):
             self.assertEqual(core.apply_saved_display(), 0)
             command.assert_called_once()
             args = command.call_args.args
-            self.assertEqual(args.count("1536x864"), 2)
-            self.assertIn("1536x0", args)
+            self.assertEqual(args.count("1280x720"), 2)
+            self.assertIn("1280x0", args)
 
     def test_disconnect_retires_active_crtc_and_reconnect_restores_saved_layout(self):
         panel, external = self.display("eDP-1"), self.display("HDMI-1")
@@ -638,6 +675,28 @@ HDMI-1 disconnected 2560x1440+1280+0
             self.assertEqual(command.call_count, 2)
             self.assertEqual(core.apply_saved_display(), 0)
             self.assertEqual(command.call_count, 2)
+
+
+class InputAndPowerSettings(Sandbox):
+    def test_updating_one_device_keeps_other_devices_saved(self):
+        settings = self.home / "settings.json"
+        first, second = core.Preferences(settings), core.Preferences(settings)
+        first.update_input_device("mouse", {"speed": 0.5})
+        second.update_input_device("touchpad", {"tapping": False})
+        first.update_input_device("mouse", None)
+        self.assertEqual(second.read()["input_devices"], {"touchpad": {"tapping": False}})
+
+    def test_invalid_input_settings_are_rejected_before_writing_any_property(self):
+        with patch.object(core, "command") as command:
+            with self.assertRaises(core.SettingsError):
+                core.set_input({"id": "1"}, {"speed": 0.5, "natural": "yes"})
+            command.assert_not_called()
+
+    def test_legacy_dpms_delay_is_clamped_when_reapplied(self):
+        with patch.dict(os.environ, self.env), patch.object(core, "command") as command:
+            core.Preferences().update("blank_seconds", 86400)
+            core.apply_session_preferences()
+            self.assertEqual(command.call_args.args, ("xset", "dpms", 0, 0, 65535))
 
 
 class Screenshots(Sandbox):

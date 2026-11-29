@@ -15,6 +15,12 @@ install_user() {
       ee906cfbdb54fed3a1353c9710c395a8a7918b151bab9ae4930638cf91100117
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       8ac565f9f93b175fe1babeb32aa7942f705d54fedd7cfb781421c9fb4be4d789
+    upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
+      fa6579461b974dfeba0882382178c393ceb44e60fa9b048814771bb1d90ce539
+    upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
+      3c9de9057c78ff832a0506c85239108a15e713861a2bd376bac3f6b6a8aeb7b9
+    upgrade_shipped_file "$ROOT/lib/blix-settings/demo.py" "$data_home/minarch/blix-settings/demo.py" \
+      0fd2faa46e84bacd1e1bc4def8f0464ed47e48f0787dc80f903e33eaa2e4ae34
     upgrade_shipped_file "$ROOT/bin/minarch-hardware-hotplug" "$HOME/.local/bin/minarch-hardware-hotplug" \
       e8d7cd46dd856cb0f76b04ea15f68f21a9b95ce66aeeb1ddee0b34522198b3fe
     upgrade_shipped_file "$ROOT/bin/minarch-hardware-hotplug" "$HOME/.local/bin/minarch-hardware-hotplug" \

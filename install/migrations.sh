@@ -4,8 +4,7 @@ upgrade_shipped_file() {
   [[ -f $target && ! -L $target ]] || return 0
   actual=$(sha256sum < "$target")
   [[ ${actual%% *} == "$previous_hash" ]] || return 0
-  local REPLACE_CONFIG=true
-  install_config "$source" "$target" "$scope"
+  REPLACE_CONFIG=true install_config "$source" "$target" "$scope"
 }
 
 # Retire only explicitly listed, checksum-matched regular files. User edits,
