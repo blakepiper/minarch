@@ -10,6 +10,8 @@ install_user() {
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
       071f306199af5de44643327cdb0fb1a80d1594e5c9967a051a913751c57a4fa5
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
+      4674cd177918b0b987db02c86232c8310d36bbb456d6645a362b96ad738823d9
+    upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       08249da07775ece4975c5bfba6dc780659f29262fd85ad4c978e9795ea79d92b
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       ee906cfbdb54fed3a1353c9710c395a8a7918b151bab9ae4930638cf91100117
@@ -17,6 +19,8 @@ install_user() {
       8ac565f9f93b175fe1babeb32aa7942f705d54fedd7cfb781421c9fb4be4d789
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       fa6579461b974dfeba0882382178c393ceb44e60fa9b048814771bb1d90ce539
+    upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
+      b160ca8de4350159c35e078973dddf4f086913085e6fbfe13771e1241b9dfb87
     upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
       3c9de9057c78ff832a0506c85239108a15e713861a2bd376bac3f6b6a8aeb7b9
     upgrade_shipped_file "$ROOT/lib/blix-settings/demo.py" "$data_home/minarch/blix-settings/demo.py" \

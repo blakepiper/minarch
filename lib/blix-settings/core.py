@@ -273,10 +273,12 @@ def parse_outputs(query):
     return outputs
 
 
-def outputs():
+def outputs(current=False):
     # The regular table includes all refresh rates; verbose output has transforms.
-    result = parse_outputs(command("xrandr", "--query"))
-    transforms = {item["name"]: item for item in parse_outputs(command("xrandr", "--verbose"))}
+    query = ("--current",) if current else ("--query",)
+    result = parse_outputs(command("xrandr", *query))
+    verbose = ("--current", "--verbose") if current else ("--verbose",)
+    transforms = {item["name"]: item for item in parse_outputs(command("xrandr", *verbose))}
     for item in result:
         other = transforms.get(item["name"], {})
         item["transform"] = other.get("transform", item["transform"])
@@ -285,7 +287,7 @@ def outputs():
 
 
 def display_state(backlight=True):
-    state = {"outputs": outputs(), "brightness": None, "brightness_error": None,
+    state = {"outputs": outputs(current=True), "brightness": None, "brightness_error": None,
              "transparency": transparency_enabled()}
     resources = command("xrdb", "-query")
     dpi = re.search(r"^Xft\.dpi:\s*([\d.]+)\s*$", resources, re.M)

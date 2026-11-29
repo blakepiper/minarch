@@ -110,6 +110,7 @@ class Window(Gtk.ApplicationWindow):
         self.preview = None
         self.applying_display = False
         self.meter = None
+        self.radios = {}
         self.radio_errors = {}
         self.last_models = {}
         self.pages = {}
@@ -138,7 +139,6 @@ class Window(Gtk.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
         self.build_shell()
-        self.initialize_radios()
         for name, title, icon, subtitle, _ in PAGES:
             content = box(spacing=18)
             for method in (content.set_margin_top, content.set_margin_bottom, content.set_margin_start, content.set_margin_end):
@@ -165,8 +165,6 @@ class Window(Gtk.ApplicationWindow):
             self.pages[name] = body
         self.build_audio()
         self.build_power()
-        self.build_shortcuts()
-        self.build_about()
         self.show_all()
         self.sidebar.select_row(self.sidebar.get_row_at_index(0))
 
@@ -230,26 +228,22 @@ class Window(Gtk.ApplicationWindow):
         self.status.add(status_box)
         root.pack_end(self.status, False, False, 0)
 
-    def initialize_radios(self):
-        if self.demo:
-            self.network = DemoRadio(self.demo, "network")
-            self.bluetooth = DemoRadio(self.demo, "bluetooth")
-            return
-        from radios import Network, Bluetooth
-        try:
-            self.network = Network(self.radio_changed)
-        except Exception as error:
-            self.network = None
-            self.radio_errors["network"] = str(error)
-        if self.defaults.get("capabilities", {}).get("hasBluetooth", True):
+    def get_radio(self, page):
+        if page not in self.radios:
+            radio = None
             try:
-                self.bluetooth = Bluetooth(self.radio_changed, self.prompt, self.notify)
+                if self.demo:
+                    radio = DemoRadio(self.demo, page)
+                elif page == "network":
+                    from radios import Network
+                    radio = Network(self.radio_changed)
+                elif self.defaults.get("capabilities", {}).get("hasBluetooth", True):
+                    from radios import Bluetooth
+                    radio = Bluetooth(self.radio_changed, self.prompt, self.notify)
             except Exception as error:
-                self.bluetooth = None
-                self.radio_errors["bluetooth"] = str(error)
-        else:
-            self.bluetooth = None
-            self.radio_errors["bluetooth"] = "Bluetooth is not enabled on this device."
+                self.radio_errors[page] = str(error)
+            self.radios[page] = radio
+        return self.radios[page]
 
     def command(self, name, *args):
         return self.demo.command(name, *args) if self.demo else core.command(name, *args)
@@ -383,8 +377,8 @@ class Window(Gtk.ApplicationWindow):
     def page_selected(self, _, row):
         if not row:
             return
-        if self.page == "bluetooth" and self.bluetooth:
-            self.bluetooth.stop_scan()
+        if self.page == "bluetooth" and self.radios.get("bluetooth"):
+            self.radios["bluetooth"].stop_scan()
         if self.page == "audio":
             self.stop_meter()
         self.page = row.page_name
@@ -484,7 +478,7 @@ class Window(Gtk.ApplicationWindow):
             function = lambda: self.demo.snapshot("audio") if self.demo else core.audio_state()
             done = self.update_audio
         elif page in ("network", "bluetooth"):
-            radio = self.network if page == "network" else self.bluetooth
+            radio = self.get_radio(page)
             if not radio:
                 body = self.clear(page)
                 body.pack_start(label(self.radio_errors.get(page, "This service is unavailable."), wrap=True), False, False, 0)
@@ -494,6 +488,9 @@ class Window(Gtk.ApplicationWindow):
         elif page == "power":
             function = (lambda: self.demo.snapshot("power")) if self.demo else core.power_state
             done = lambda value, _: self.update_power(value)
+        elif page == "shortcuts" and not self.pages[page].get_children():
+            self.build_shortcuts()
+            self.pages[page].show_all()
         elif page == "about":
             function = (lambda: self.demo.snapshot("about")) if self.demo else core.system_info
             done = lambda value, _: self.build_about(value)
@@ -1062,11 +1059,11 @@ class Window(Gtk.ApplicationWindow):
         enabled = self.make_switch(active=state["enabled"])
         enabled.set_sensitive(state["available"] and ("network", "toggle") not in self.pending_radios)
         self.connect_control(enabled, "notify::active", lambda widget, _: self.radio_request("network", "toggle", "Updating…",
-            lambda done, value=widget.get_active(): (self.network.toggle(value), done(None))))
+            lambda done, value=widget.get_active(): (self.radios["network"].toggle(value), done(None))))
         self.row(card, "Wi-Fi", enabled, "No Wi-Fi adapter found" if not state.get("has_adapter", True) else
                  "Disabled by hardware" if not state["available"] else None)
         scan = button(self.pending_radios.get(("network", "scan"), "Scan for networks"), lambda:
-            self.radio_request("network", "scan", "Scanning…", self.network.scan))
+            self.radio_request("network", "scan", "Scanning…", self.radios["network"].scan))
         scan.set_sensitive(state["enabled"] and state["available"] and ("network", "scan") not in self.pending_radios)
         card.pack_start(scan, False, False, 0)
         networks = self.card(body, "Nearby networks")
@@ -1091,13 +1088,13 @@ class Window(Gtk.ApplicationWindow):
                 transient = pending or ("Connecting…" if item.get("connecting") else "Disconnecting…" if item.get("disconnecting") else None)
                 connect = button(transient or ("Disconnect" if item["active"] else "Connect"), lambda item=item:
                     self.radio_request("network", item["uuid"], "Disconnecting…" if item["active"] else "Connecting…",
-                        lambda done: (self.network.disconnect if item["active"] else self.network.activate)(item["uuid"], done)))
+                        lambda done: (self.radios["network"].disconnect if item["active"] else self.radios["network"].activate)(item["uuid"], done)))
                 available = item["active"] or item.get("available", True) and (item["type"] != "802-11-wireless" or state["enabled"] and state["available"])
                 connect.set_sensitive(bool(available and not transient))
                 actions.pack_start(connect, False, False, 0)
                 forget = button("Forget…", lambda item=item: self.prompt("Forget connection?", f"Remove {item['name']} and its saved credentials?", False,
                     lambda answer: self.radio_request("network", item["uuid"], "Removing…",
-                        lambda done: self.network.forget(item["uuid"], done)) if answer else None))
+                        lambda done: self.radios["network"].forget(item["uuid"], done)) if answer else None))
                 forget.set_sensitive(not transient)
                 actions.pack_start(forget, False, False, 0)
                 self.row(saved, item["name"], actions, transient or ("Connected" if item["active"] else None))
@@ -1113,7 +1110,7 @@ class Window(Gtk.ApplicationWindow):
         if item["active"]:
             identity = item.get("active_uuid") or item["saved"]
             if identity:
-                self.radio_request("network", identity, "Disconnecting…", lambda done: self.network.disconnect(identity, done))
+                self.radio_request("network", identity, "Disconnecting…", lambda done: self.radios["network"].disconnect(identity, done))
             return
         if item["security"] in ("enterprise", "wep") and not item["saved"]:
             self.notify("Use Advanced Connections for this network's authentication.")
@@ -1121,7 +1118,7 @@ class Window(Gtk.ApplicationWindow):
             return
         def connect(password=None):
             self.notify(f"Connecting to {item['name']}…")
-            self.radio_request("network", self.network_key(item), "Connecting…", lambda done: self.network.connect_network(item, password, done))
+            self.radio_request("network", self.network_key(item), "Connecting…", lambda done: self.radios["network"].connect_network(item, password, done))
         if item["security"] in ("wpa", "sae") and not item["saved"]:
             self.prompt("Wi-Fi password", f"Password for {item['name']}", True,
                         lambda password: connect(password) if password is not None else None, secret=True)
@@ -1138,7 +1135,7 @@ class Window(Gtk.ApplicationWindow):
             powered.set_sensitive(("bluetooth", adapter["path"]) not in self.pending_radios)
             self.connect_control(powered, "notify::active", lambda widget, _, adapter=adapter:
                 self.radio_request("bluetooth", adapter["path"], "Updating…",
-                    lambda done, value=widget.get_active(): (self.bluetooth.toggle(adapter["path"], value), done(None))))
+                    lambda done, value=widget.get_active(): (self.radios["bluetooth"].toggle(adapter["path"], value), done(None))))
             self.row(card, "Bluetooth", powered)
             scanning = adapter.get("scanning", False)
             scan = button("Stop discovery" if scanning else "Join discovery" if adapter.get("discovering") else "Find devices",
@@ -1153,19 +1150,19 @@ class Window(Gtk.ApplicationWindow):
                 pending = self.pending_radios.get(("bluetooth", item["path"]))
                 connect = button(pending or action, lambda item=item, action=action:
                     self.radio_request("bluetooth", item["path"], {"Pair": "Pairing…", "Connect": "Connecting…", "Disconnect": "Disconnecting…"}[action],
-                        lambda done: self.bluetooth.action(item, action, done)))
+                        lambda done: self.radios["bluetooth"].action(item, action, done)))
                 connect.set_sensitive(adapter["powered"] and not pending)
                 actions.pack_start(connect, False, False, 0)
                 if item["paired"]:
                     forget = button("Forget…", lambda item=item: self.prompt("Forget Bluetooth device?", f"Remove pairing with {item['name']}?", False,
                         lambda answer: self.radio_request("bluetooth", item["path"], "Removing…",
-                            lambda done: self.bluetooth.action(item, "RemoveDevice", done)) if answer else None))
+                            lambda done: self.radios["bluetooth"].action(item, "RemoveDevice", done)) if answer else None))
                     forget.set_sensitive(not pending)
                     actions.pack_start(forget, False, False, 0)
                 self.row(card, item["name"], actions, pending or ("Connected" if item["connected"] else "Paired" if item["paired"] else "Not paired"))
 
     def scan_bluetooth(self, adapter, stopping):
-        self.attempt(lambda: self.bluetooth.stop_scan() if stopping else self.bluetooth.scan(adapter["path"]))
+        self.attempt(lambda: self.radios["bluetooth"].stop_scan() if stopping else self.radios["bluetooth"].scan(adapter["path"]))
         self.invalidate("bluetooth")
         self.refresh()
 
@@ -1462,8 +1459,7 @@ class Window(Gtk.ApplicationWindow):
             rows.append((content, (key + " " + title).lower()))
         search.connect("search-changed", lambda widget: [row.set_visible(widget.get_text().lower() in text) for row, text in rows])
 
-    def build_about(self, values=None):
-        values = values if values is not None else self.demo.snapshot("about") if self.demo else core.system_info()
+    def build_about(self, values):
         model = repr(values)
         if self.last_models.get("about") == model:
             return
@@ -1491,8 +1487,8 @@ class Window(Gtk.ApplicationWindow):
         self.stop_meter()
         if self.preview and self.preview.stdin:
             self.preview.stdin.close()
-        if self.bluetooth:
-            self.bluetooth.close()
+        if self.radios.get("bluetooth"):
+            self.radios["bluetooth"].close()
         for dialog in self.dialogs[:]:
             dialog.response(Gtk.ResponseType.CANCEL)
         self.executor.shutdown(wait=False, cancel_futures=True)
