@@ -1,0 +1,80 @@
+diff --git a/src/wm/core.zig b/src/wm/core.zig
+index 2f2ff36..23a0ace 100644
+--- a/src/wm/core.zig
++++ b/src/wm/core.zig
+@@ -87,6 +87,7 @@ pub fn manage(win: xlib.Window, window_attrs: *xlib.XWindowAttributes, wm: *Wind
+     }
+     if (client.is_floating) {
+         positionFloating(client, monitor, wm.config.floating_position);
++        if (isDialog(client, wm)) fitDialogToWorkArea(client, monitor);
+         _ = xlib.XRaiseWindow(wm.display.handle, client.window);
+     }
+ 
+@@ -447,6 +448,16 @@ pub fn scrollToWindow(client: *Client, animate: bool, wm: *WindowManager) void {
+     }
+ }
+ 
++pub fn fitDialogToWorkArea(client: *Client, monitor: *Monitor) void {
++    const borders = 2 * client.border_width;
++    const max_width = @max(1, monitor.win_w - borders);
++    const max_height = @max(1, monitor.win_h - borders);
++    client.width = @min(client.width, max_width);
++    client.height = @min(client.height, max_height);
++    client.x = std.math.clamp(client.x, monitor.win_x, monitor.win_x + max_width - client.width);
++    client.y = std.math.clamp(client.y, monitor.win_y, monitor.win_y + max_height - client.height);
++}
++
+ fn positionFloating(client: *Client, monitor: *Monitor, pos: config_mod.FloatingPosition) void {
+     const bw = 2 * client.border_width;
+     const x: i32 = switch (pos) {
+@@ -601,16 +612,19 @@ pub fn updateWmHints(client: *Client, wm: *WindowManager) void {
+ 
+ pub fn updateWindowType(client: *Client, wm: *WindowManager) void {
+     const state = getAtomProp(client, wm.atoms.net_wm_state, wm);
+-    const window_type = getAtomProp(client, wm.atoms.net_wm_window_type, wm);
+ 
+     if (state == wm.atoms.net_wm_state_fullscreen) {
+         setFullscreen(client, true, wm);
+     }
+-    if (window_type == wm.atoms.net_wm_window_type_dialog) {
++    if (isDialog(client, wm)) {
+         client.is_floating = true;
+     }
+ }
+ 
++pub fn isDialog(client: *Client, wm: *WindowManager) bool {
++    return getAtomProp(client, wm.atoms.net_wm_window_type, wm) == wm.atoms.net_wm_window_type_dialog;
++}
++
+ pub fn updateTitle(client: *Client, wm: *WindowManager) void {
+     if (!getTextProp(client.window, wm.atoms.net_wm_name, &client.name, wm)) {
+         _ = getTextProp(client.window, xlib.XA_WM_NAME, &client.name, wm);
+diff --git a/src/wm/handlers.zig b/src/wm/handlers.zig
+index 9dcca57..60a34e6 100644
+--- a/src/wm/handlers.zig
++++ b/src/wm/handlers.zig
+@@ -123,13 +123,17 @@ fn handleConfigureRequest(event: *xlib.XConfigureRequestEvent, wm: *WindowManage
+                 managed_client.old_height = managed_client.height;
+                 managed_client.height = event.height;
+             }
+-            const client_full_width = managed_client.width + managed_client.border_width * 2;
+-            const client_full_height = managed_client.height + managed_client.border_width * 2;
+-            if ((managed_client.x + managed_client.width) > monitor.mon_x + monitor.mon_w and managed_client.is_floating) {
+-                managed_client.x = monitor.mon_x + @divTrunc(monitor.mon_w, 2) - @divTrunc(client_full_width, 2);
+-            }
+-            if ((managed_client.y + managed_client.height) > monitor.mon_y + monitor.mon_h and managed_client.is_floating) {
+-                managed_client.y = monitor.mon_y + @divTrunc(monitor.mon_h, 2) - @divTrunc(client_full_height, 2);
++            if (core.isDialog(managed_client, wm)) {
++                core.fitDialogToWorkArea(managed_client, monitor);
++            } else {
++                const client_full_width = managed_client.width + managed_client.border_width * 2;
++                const client_full_height = managed_client.height + managed_client.border_width * 2;
++                if ((managed_client.x + managed_client.width) > monitor.mon_x + monitor.mon_w and managed_client.is_floating) {
++                    managed_client.x = monitor.mon_x + @divTrunc(monitor.mon_w, 2) - @divTrunc(client_full_width, 2);
++                }
++                if ((managed_client.y + managed_client.height) > monitor.mon_y + monitor.mon_h and managed_client.is_floating) {
++                    managed_client.y = monitor.mon_y + @divTrunc(monitor.mon_h, 2) - @divTrunc(client_full_height, 2);
++                }
+             }
+             if (((event.value_mask & (xlib.c.CWX | xlib.c.CWY)) != 0) and ((event.value_mask & (xlib.c.CWWidth | xlib.c.CWHeight)) == 0)) {
+                 tiling.sendConfigure(managed_client);
