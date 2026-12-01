@@ -3,7 +3,7 @@
 # Minarch
 
 A small, keyboard-first post-install configuration for **Arch Linux x86_64**.
-OXWM, st with Bash/ble.sh, and Picom provide the desktop. Vim and Codex
+OXWM and st with Bash/ble.sh provide the desktop. Vim and Codex
 provide the development workflow. Minarch favors low idle activity and
 understandable components.
 
@@ -76,8 +76,10 @@ Quitting a manually started session returns to the TTY.
 
 [Session startup](config/session/xinitrc) imports the local logind session,
 configures input and external displays, starts session services, and runs
-OXWM. Picom defaults to fully opaque windows. Shadows, fading, blur, and
-rounded corners are disabled.
+OXWM. Picom is installed and off by default. To start it for the current X
+session, run `systemctl --user start minarch-picom.service`. Its default
+profile uses fully opaque windows with shadows, fading, blur, and rounded
+corners disabled.
 
 The installer backports Xorg's TearFree support for Arch's Xorg 21.1.26-1.
 The modesetting driver enables it on primary screens using glamor, including
@@ -345,7 +347,7 @@ authorizes normal-user logind actions. Additional sessions or blocking inhibitor
 may require a manual `sudo systemctl ...` action.
 
 XSecureLock runs through xss-lock. Its wrapper stops Picom before locking and
-restarts it after unlocking. The lock screen shows the time and prompts for the
+restarts it after unlocking if it was running before the lock. The lock screen shows the time and prompts for the
 current user's password as soon as a manual lock completes or the laptop
 resumes. Tuigreet handles login after boot and logout. xss-lock holds a logind
 delay inhibitor and waits
@@ -424,7 +426,7 @@ invalidated once to recover builds that may previously have been skipped.
 | `minarch-clipboard.service` / clipmenud + clipnotify | During X | Event-driven text clipboard history required for Alt+V |
 | `minarch-hardware-hotplug.service` / udev monitor | During X | Restores the selected external keyboard map and HDMI mirror after reconnects |
 | `minarch-bar-volume.service` / pactl subscribe | During X | Refreshes the volume block on sink and server changes |
-| `minarch-picom.service` / picom | During X except while locked | Compositing with fully opaque windows; stopped before XSecureLock and restarted after unlock |
+| `minarch-picom.service` / picom | On demand during X | Optional compositing, paused while locked |
 | `minarch-nightlight.service` | At X startup, on setting changes, and after display hotplug | Runs Gammastep once to apply or reset display warmth |
 | `dunst.service` | From the first notification until X session shutdown | Shows desktop notifications, including failures from shortcut actions |
 | `pipewire.socket`, `pipewire-pulse.socket` | Enabled for the installing user | On-demand native/Pulse audio endpoints |

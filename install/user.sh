@@ -5,6 +5,9 @@ install_user() {
   # Upgrade stock files from before the desktop defaults changed.
   # Edited copies still follow the normal preservation and backup rules.
   if [[ ${REPLACE_CONFIG:-false} != true ]]; then
+    upgrade_shipped_file "$ROOT/config/systemd/user/minarch-session.target" \
+      "$config_home/systemd/user/minarch-session.target" \
+      1cb23fb49431357db4365d20c9f6f8eea219decc8699c4678300841cf64a90c2
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
       6d91871191ad6f0ffce40559539d6443f7e81281b7c31f0ea81025af6cbec2df
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
