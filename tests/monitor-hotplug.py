@@ -8,7 +8,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-for tool in ("Xvfb", "xrandr", "oxwm", "xdotool", "st", "xprop"):
+for tool in ("Xvfb", "xrandr", "oxwm", "xdotool", "alacritty", "xprop"):
     if not shutil.which(tool):
         raise SystemExit(f"Missing X11 test tool: {tool}")
 
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="minarch-monitor-") as temp:
                 return process
 
             def open_window(title):
-                start("st", "-t", title, "-e", "sleep", "30")
+                start("alacritty", "-T", title, "-e", "sleep", "30")
                 return eventually(lambda: run("xdotool", "search", "--name", f"^{title}$", check=False))
 
             def geometry(window):

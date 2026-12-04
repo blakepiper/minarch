@@ -14,6 +14,14 @@ install_user() {
       071f306199af5de44643327cdb0fb1a80d1594e5c9967a051a913751c57a4fa5
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
       f937775186863fbfae1bc4187655031e761207c4dfec7d0cdff098ad38127e8f
+    upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
+      c1d1e5c2083f565769e08115137a6d452d975cdf1fb8907fd90df487ece7c5d0
+    upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
+      6c87c6835f4ff6145b1d8b3504fdb611aa0594d01ce992be26b8de02e0137466
+    upgrade_shipped_file "$ROOT/config/alacritty/alacritty.toml" "$config_home/alacritty/alacritty.toml" \
+      1a82c67fe19633c4c2a471ef61468306796b46d57d13d4620b4fa8ee9447a71e
+    upgrade_shipped_file "$ROOT/bin/minarch-window-zoom" "$HOME/.local/bin/minarch-window-zoom" \
+      15c26144925e81f496049082645816c4d6e11294613a2fbf30f532ce10355617
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       4674cd177918b0b987db02c86232c8310d36bbb456d6645a362b96ad738823d9
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
@@ -24,6 +32,8 @@ install_user() {
       8ac565f9f93b175fe1babeb32aa7942f705d54fedd7cfb781421c9fb4be4d789
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       fa6579461b974dfeba0882382178c393ceb44e60fa9b048814771bb1d90ce539
+    upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
+      221209e6fad810fe9451d3de6a68206eb44d0c5e6d0d41d425ae006a7321f799
     upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
       b160ca8de4350159c35e078973dddf4f086913085e6fbfe13771e1241b9dfb87
     upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
@@ -42,9 +52,12 @@ install_user() {
       faf4c79b4d19f1a2625b1610b36efa62965b4e2a1a50add05db55c36c1742583
     upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \
       3bb5369b324a18c21df31d862ac80007ddefc957adebc364f0ec7de2f7182dea
+    upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \
+      0293983ab44df78f047b1849d546a0ebfd67eb32565d755053727cf467e44f39
   fi
   install_config "$ROOT/config/minarch/hardware.conf" "$config_home/minarch/hardware.conf"
   install_config "$ROOT/config/oxwm" "$config_home/oxwm"
+  install_config "$ROOT/config/alacritty/alacritty.toml" "$config_home/alacritty/alacritty.toml"
   install_config "$ROOT/config/picom/picom.conf" "$config_home/picom/picom.conf"
   install_config "$ROOT/config/fastfetch/config.jsonc" "$config_home/fastfetch/config.jsonc"
   install_config "$ROOT/config/gtk-3.0/settings.ini" "$config_home/gtk-3.0/settings.ini"
@@ -52,6 +65,7 @@ install_user() {
   install_config "$ROOT/config/session/xinitrc" "$HOME/.xinitrc"
   install_config "$ROOT/config/bash/bashrc" "$HOME/.bashrc"
   install_config "$ROOT/config/bash/bash_profile" "$HOME/.bash_profile"
+  install_config "$ROOT/config/bash/terminal.bashrc" "$data_home/minarch/bashrc"
   install_config "$ROOT/lib/blix-settings" "$data_home/minarch/blix-settings"
   for file in "$ROOT"/bin/*; do
     install_config "$file" "$HOME/.local/bin/$(basename "$file")"

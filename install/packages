@@ -30,6 +30,7 @@ mpv
 feh
 gammastep
 # Development and terminal workflow
+alacritty
 git
 openssh
 vim
@@ -49,7 +50,7 @@ bash-completion
 base-devel
 shellcheck
 openai-codex
-# Local st build dependencies
+# X11 build dependencies
 libx11
 libxft
 libxext

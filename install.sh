@@ -51,7 +51,6 @@ check_greetd_conflicts
 install_packages
 install_xorg_tearfree
 install_local_packages
-install_st
 install_system
 install_user
 log 'Enable PipeWire audio for the current user'

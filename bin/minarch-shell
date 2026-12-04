@@ -1,0 +1,3 @@
+#!/bin/bash
+export SHELL=/bin/bash
+exec /bin/bash --rcfile "${XDG_DATA_HOME:-$HOME/.local/share}/minarch/bashrc" -i "$@"

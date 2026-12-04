@@ -45,8 +45,8 @@ class TerminalShell(Sandbox):
         ble = self.base / "ble.sh"
         ble.write_text('BLE_VERSION=test\nprintf "loaded\\n"\n'
                        'ble-attach() { printf "attached\\n"; }\n')
-        rc = self.base / "st.bashrc"
-        rc.write_text((ROOT / "config/st/bashrc").read_text().replace(
+        rc = self.base / "terminal.bashrc"
+        rc.write_text((ROOT / "config/bash/terminal.bashrc").read_text().replace(
             "/usr/share/blesh/ble.sh", str(ble)))
         for existing in (False, True):
             with self.subTest(existing_blesh=existing):
@@ -63,8 +63,8 @@ class TerminalShell(Sandbox):
     def test_missing_user_bashrc_and_noninteractive_guard(self):
         ble = self.base / "ble.sh"
         ble.write_text('BLE_VERSION=test\nble-attach() { echo attached; }\n')
-        rc = self.base / "st.bashrc"
-        rc.write_text((ROOT / "config/st/bashrc").read_text().replace(
+        rc = self.base / "terminal.bashrc"
+        rc.write_text((ROOT / "config/bash/terminal.bashrc").read_text().replace(
             "/usr/share/blesh/ble.sh", str(ble)))
         result = run(["bash", "--noprofile", "--rcfile", str(rc), "-ic", ":"], env=self.env)
         self.assertEqual(result.stdout.strip(), "attached")
@@ -155,7 +155,11 @@ class ConfigSafety(Sandbox):
                            if line.strip() not in {
                                "underline = true,",
                                'oxwm.key.bind({ "Mod4", "Shift" }, "Q", oxwm.quit())',
-                           })
+                           } and '"minarch-window-zoom ' not in line)
+        previous = previous.replace('set_terminal("alacritty")', 'set_terminal("st")')
+        previous = previous.replace('-terminal alacritty"', '-terminal st"')
+        previous = previous.replace('{ mod, "Control", "Shift" }, "minus"', '{ mod, "Shift" }, "minus"')
+        previous = previous.replace('{ mod, "Control", "Shift" }, "equal"', '{ mod, "Shift" }, "equal"')
         target.write_text(previous)
         custom = target.with_name("custom.lua")
         custom.write_text("-- user file\n")
@@ -169,10 +173,10 @@ class ConfigSafety(Sandbox):
         bashrc = self.home / ".bashrc"
         current = (ROOT / "config/bash/bashrc").read_text()
         previous = current.replace(
-            "# The st package handles ble.sh after reading this file.",
+            "# The terminal launcher handles ble.sh after reading this file.",
             "# Attach ble.sh after the prompt is configured, when the AUR package exists.",
-        ).replace('${BASH_SOURCE[1]-} != /usr/share/minarch/bashrc && ', "").replace(
-            '${BASH_SOURCE[1]-} == /usr/share/minarch/bashrc || ', ""
+        ).replace('${BASH_SOURCE[1]-} != */minarch/bashrc && ', "").replace(
+            '${BASH_SOURCE[1]-} == */minarch/bashrc || ', ""
         )
         start = previous.index("if command -v yay")
         end = previous.index("if [[ -r /usr/share/bash-completion", start)
@@ -564,12 +568,15 @@ class SavedDisplays(Sandbox):
         ]}
         args = core.display_args(plan)
         with patch.object(core, "command", side_effect=[
-            core.SettingsError("BadMatch (RRSetScreenSize)"), "",
+            core.SettingsError("BadMatch (RRSetScreenSize)"),
+            "Screen 0: minimum 320 x 200, current 1920 x 1600, maximum 16384 x 16384",
+            "",
         ]) as command:
             core.apply_display_layout(plan, args)
-        self.assertEqual(command.call_count, 2)
+        self.assertEqual(command.call_count, 3)
         self.assertEqual(command.call_args_list[0].args, ("xrandr", *args))
-        self.assertEqual(command.call_args_list[1].args, ("xrandr", "--fb", "4480x1440", *args))
+        self.assertEqual(command.call_args_list[1].args, ("xrandr", "--current"))
+        self.assertEqual(command.call_args_list[2].args, ("xrandr", "--fb", "4480x1600", *args))
 
     def test_portrait_scale_from_uses_unrotated_mode_dimensions(self):
         output = self.display("HDMI-1")
@@ -660,6 +667,25 @@ HDMI-1 disconnected 2560x1440+1280+0
             item.update(scale=1.5, x=0)
         restored = core.saved_display(available, saved)
         self.assertEqual([item["scale"] for item in restored["outputs"]], [1.5, 1.5])
+
+    def test_saved_native_mirror_uses_preferred_mode_on_a_new_connector(self):
+        laptop = self.display("eDP-1")
+        laptop["modes"]["1920x1200"] = ["60"]
+        laptop["preferred"] = "1920x1200"
+        old_monitor = self.display("DP-1")
+        saved = core.default_display([laptop, old_monitor], {"layout": "extend"})
+        saved.update(layout="mirror", mirror_external_native=True)
+        monitor = self.display("DP-3")
+        monitor["modes"]["2560x1440"] = ["144"]
+        monitor["preferred"] = "2560x1440"
+
+        plan = core.saved_display([laptop, monitor], saved)
+        self.assertEqual(plan["mirror_size"], "2560x1440")
+        self.assertEqual([(item["name"], item["mode"], item["primary"]) for item in plan["outputs"]],
+                         [("eDP-1", "1920x1080", False), ("DP-3", "2560x1440", True)])
+        args = core.display_args(plan)
+        self.assertEqual(args[args.index("--scale-from") + 1], "2560x1440")
+        self.assertNotIn("mirror_size", core.saved_display([laptop], saved))
 
     def test_fresh_x_session_reapplies_cached_layout_on_same_display(self):
         available = [self.display("HDMI-1")]

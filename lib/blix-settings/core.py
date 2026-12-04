@@ -469,7 +469,7 @@ def validate_display(plan, available):
         enabled.append(item)
     if not enabled or sum(bool(item.get("primary")) for item in enabled) != 1:
         raise SettingsError("Enable at least one display and choose one enabled primary display.")
-    if plan["layout"] == "mirror" and len({item["mode"] for item in enabled}) != 1:
+    if plan["layout"] == "mirror" and not plan.get("mirror_size") and len({item["mode"] for item in enabled}) != 1:
         raise SettingsError("Mirrored displays must use the same resolution; refresh rates can differ.")
     return plan
 
@@ -486,6 +486,12 @@ def display_args(plan, snapshot=False, available=()):
         args += ["--mode", item["mode"], "--rate", str(item["rate"]), "--rotate", item["rotation"]]
         if snapshot:
             args += ["--transform", item.get("transform", "1,0,0,0,1,0,0,0,1")]
+        elif plan.get("mirror_size"):
+            size = plan["mirror_size"]
+            if size == item["mode"]:
+                args += ["--transform", "none"]
+            else:
+                args += ["--scale-from", size]
         elif item["scale"] == 1:
             args += ["--transform", "none"]
         else:
@@ -508,22 +514,31 @@ def snapshot_display(available):
 
 
 def apply_display_layout(plan, args):
-    try:
-        command("xrandr", *args)
-    except SettingsError as error:
-        if "BadMatch" not in str(error) or "RRSetScreenSize" not in str(error):
-            raise
-        # Some drivers still need room for the unscaled scanout when resizing.
-        width = height = 0
-        for item in plan["outputs"]:
-            if not item["enabled"]:
-                continue
-            x, y = (0, 0) if plan["layout"] == "mirror" else (item["x"], item["y"])
-            native = mode_size(item["mode"], item["rotation"])
-            scaled = mode_size(item["mode"], item["rotation"], item["scale"])
-            width = max(width, x + max(native[0], scaled[0]))
-            height = max(height, y + max(native[1], scaled[1]))
-        command("xrandr", "--fb", f"{width}x{height}", *args)
+    if not plan.get("mirror_size") and (plan["layout"] != "mirror" or all(
+        item["scale"] == 1 for item in plan["outputs"] if item["enabled"]
+    )):
+        try:
+            command("xrandr", *args)
+            return
+        except SettingsError as error:
+            if "BadMatch" not in str(error) or "RRSetScreenSize" not in str(error):
+                raise
+
+    # Keep room for the old scanout and the new native modes while switching.
+    # For scaled mirrors, reserve this space before XRandR tries to shrink it.
+    if plan.get("mirror_size"):
+        command("xrandr", "--fb", plan["mirror_size"], *args)
+        return
+    width, height = map(int, current_framebuffer().split("x"))
+    for item in plan["outputs"]:
+        if not item["enabled"]:
+            continue
+        x, y = (0, 0) if plan["layout"] == "mirror" else (item["x"], item["y"])
+        native = mode_size(item["mode"], item["rotation"])
+        scaled = mode_size(item["mode"], item["rotation"], item["scale"])
+        width = max(width, x + max(native[0], scaled[0]))
+        height = max(height, y + max(native[1], scaled[1]))
+    command("xrandr", "--fb", f"{width}x{height}", *args)
 
 
 def current_framebuffer():
@@ -599,6 +614,33 @@ def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, s
         print(json.dumps({"kept": kept}), file=output_stream, flush=True)
 
 
+def native_mirror(plan, active, available, zoom):
+    by_name = {item["name"]: item for item in available}
+    external = next((item for item in active if not item["name"].startswith(("eDP-", "LVDS-", "DSI-"))), None)
+    if external is None or len(active) < 2:
+        return False
+
+    target = preferred_mode(by_name[external["name"]])
+    width, height = mode_size(target)
+    modes = {}
+    for item in active:
+        output = by_name[item["name"]]
+        matching = [mode for mode in output["modes"]
+                    if (size := mode_size(mode))[0] * height == size[1] * width]
+        if not matching:
+            return False
+        modes[item["name"]] = target if target in matching else max(matching, key=lambda mode: math.prod(mode_size(mode)))
+
+    for item in active:
+        mode = modes[item["name"]]
+        output = by_name[item["name"]]
+        item.update(mode=mode, rate=choose_rate(output, mode), rotation="normal",
+                    primary=item is external, x=0, y=0)
+    logical_width, logical_height = mode_size(target, scale=zoom)
+    plan["mirror_size"] = f"{logical_width}x{logical_height}"
+    return True
+
+
 def saved_display(available, saved):
     """Keep per-connector choices; new dock connectors get advertised defaults."""
     base = default_display(available)
@@ -630,6 +672,9 @@ def saved_display(available, saved):
     for item in base["outputs"]:
         item["primary"] = item is primary
     if base["layout"] == "mirror":
+        zoom = saved.get("mirror_zoom", 1)
+        if saved.get("mirror_external_native") and native_mirror(base, active, available, zoom):
+            return validate_display(base, available)
         common = set.intersection(*(set(next(output for output in available if output["name"] == item["name"])["modes"]) for item in active))
         if not common:
             raise SettingsError("The connected displays have no common mirror resolution.")
@@ -696,9 +741,17 @@ def _apply_saved_display(root, fresh_session):
     if plan["layout"] == "mirror" and not removing and not missing:
         # Preserve the existing dock-link recovery policy on a new topology.
         # The fingerprint prevents resetting again for duplicate notifications.
+        active_outputs = {item["name"] for item in available if item["enabled"]}
         for item in plan["outputs"]:
-            if item["enabled"] and not item["primary"]:
-                command("xrandr", "--output", item["name"], "--off")
+            if not item["enabled"]:
+                continue
+            if plan.get("mirror_size"):
+                reset = not item["name"].startswith(("eDP-", "LVDS-", "DSI-"))
+            else:
+                reset = not item["primary"]
+            if reset:
+                if item["name"] in active_outputs:
+                    command("xrandr", "--fb", current_framebuffer(), "--output", item["name"], "--off")
                 try:
                     command("xrandr", "--output", item["name"], "--set", "max bpc", 8)
                 except SettingsError:

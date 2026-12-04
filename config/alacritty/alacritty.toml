@@ -1,0 +1,3 @@
+[terminal.shell]
+program = "/bin/bash"
+args = ["-c", 'exec "$HOME/.local/bin/minarch-shell"']

@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Minarch: keep Bash close to stock.
 [[ $- == *i* ]] || return
-# The st package handles ble.sh after reading this file.
-if [[ ${BASH_SOURCE[1]-} != /usr/share/minarch/bashrc && -r /usr/share/blesh/ble.sh ]]; then
+# The terminal launcher handles ble.sh after reading this file.
+if [[ ${BASH_SOURCE[1]-} != */minarch/bashrc && -r /usr/share/blesh/ble.sh ]]; then
   # ble.sh uses dynamic Bash syntax that shellcheck cannot parse as a source.
   # shellcheck disable=SC1091,SC1094
   source -- /usr/share/blesh/ble.sh --attach=none
@@ -21,4 +21,4 @@ if [[ -r /usr/share/bash-completion/bash_completion ]]; then
   . /usr/share/bash-completion/bash_completion
 fi
 PS1='\u@\h:\w\$ '
-[[ ${BASH_SOURCE[1]-} == /usr/share/minarch/bashrc || ! ${BLE_VERSION-} ]] || ble-attach
+[[ ${BASH_SOURCE[1]-} == */minarch/bashrc || ! ${BLE_VERSION-} ]] || ble-attach

@@ -11,7 +11,7 @@ import time
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-required = ["Xvfb", "oxwm", "st", "xdotool", "maim", "slop", "xclip", "clipmenud", "clipmenu"]
+required = ["Xvfb", "oxwm", "alacritty", "xdotool", "maim", "slop", "xclip", "clipmenud", "clipmenu"]
 for cmd in required:
     if not shutil.which(cmd):
         raise SystemExit(f"Missing optional X11 test tool: {cmd}")
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="minarch-x11-") as temp:
         wm = start(["oxwm", "--config", str(ROOT / "config/oxwm/config.lua")])
         time.sleep(.4)
         assert wm.poll() is None, "OXWM exited at startup"
-        start(["st", "-e", "sleep", "90"])
+        start(["alacritty", "-e", "sleep", "90"])
         time.sleep(.4)
         # A real full-screen capture, then rectangular selection and cancellation.
         result = run([str(ROOT / "bin/screenshot-region"), "--full"], text=True)
@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory(prefix="minarch-x11-") as temp:
         run(["xdotool", "key", "--clearmodifiers", "alt+shift+q"])
         wm.wait(timeout=5)
         assert wm.returncode == 0
-        print("PASS: OXWM starts, manages st, switches layouts, and quits through its native action")
+        print("PASS: OXWM starts, manages Alacritty, switches layouts, and quits through its native action")
     except Exception:
         log.flush()
         log.seek(0)

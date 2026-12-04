@@ -1,7 +1,7 @@
 -- Verified against tonybanters/oxwm fc4ada9ac4ee8e34ace203290a2b14d10e4671cc.
 -- Lua actions are native OXWM operations; arrows mean stack/monitor order.
 local mod = "Mod1"
-oxwm.set_terminal("st")
+oxwm.set_terminal("alacritty")
 oxwm.set_modkey(mod)
 oxwm.set_tags({ "1", "2", "3", "4", "5", "6", "7", "8", "9" })
 -- Dwindle gives new windows recursive Fibonacci-style splits instead of the
@@ -78,7 +78,7 @@ oxwm.bar.set_blocks(blocks)
 -- All OXWM bindings live in this file. OXWM reload/restart is intentionally
 -- not bound to any key; edit this file and restart OXWM from a shell when
 -- changing bindings.
-oxwm.key.bind({ mod }, "Space", oxwm.spawn("rofi -show drun -show-icons -display-drun Apps -terminal st"))
+oxwm.key.bind({ mod }, "Space", oxwm.spawn("rofi -show drun -show-icons -display-drun Apps -terminal alacritty"))
 oxwm.key.bind({ mod }, "D", oxwm.spawn("dmenu_run"))
 oxwm.key.bind({ mod }, "F", oxwm.spawn("thunar"))
 oxwm.key.bind({ mod }, "B", oxwm.spawn("firefox"))
@@ -107,10 +107,10 @@ for _, key in ipairs({ "Right", "Down" }) do
 end
 oxwm.key.bind({ mod }, "minus", oxwm.set_master_factor(-50))
 oxwm.key.bind({ mod }, "equal", oxwm.set_master_factor(50))
-oxwm.key.bind({ mod, "Shift" }, "minus", oxwm.inc_num_master(-1))
-oxwm.key.bind({ mod, "Shift" }, "equal", oxwm.inc_num_master(1))
-oxwm.key.bind({ "Mod4", "Shift" }, "minus", oxwm.spawn("minarch-window-zoom minus"))
-oxwm.key.bind({ "Mod4", "Shift" }, "equal", oxwm.spawn("minarch-window-zoom equal"))
+oxwm.key.bind({ mod, "Control", "Shift" }, "minus", oxwm.inc_num_master(-1))
+oxwm.key.bind({ mod, "Control", "Shift" }, "equal", oxwm.inc_num_master(1))
+oxwm.key.bind({ mod, "Shift" }, "minus", oxwm.spawn("minarch-window-zoom minus"))
+oxwm.key.bind({ mod, "Shift" }, "equal", oxwm.spawn("minarch-window-zoom equal"))
 oxwm.key.bind({ mod }, "N", oxwm.layout.cycle())
 -- The control menu sends this native quit binding after confirmation. OXWM
 -- currently has no external quit IPC. No window geometry is simulated.

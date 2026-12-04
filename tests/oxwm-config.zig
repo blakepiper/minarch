@@ -6,7 +6,7 @@ test "Minarch parses every binding including microphone mute" {
     try testing.expect(lua.init(&cfg));
     defer lua.deinit();
     try testing.expect(lua.loadFile("minarch-config/config.lua"));
-    try testing.expectEqual(@as(usize, 67), cfg.keybinds.items.len);
+    try testing.expectEqual(@as(usize, 69), cfg.keybinds.items.len);
     const alt = 1 << 3;
     const shift = 1 << 0;
     const control = 1 << 2;
@@ -17,6 +17,8 @@ test "Minarch parses every binding including microphone mute" {
         .{ .key = 0x20, .mask = alt, .action = .spawn },
         .{ .key = 'b', .mask = alt, .action = .spawn },
         .{ .key = 's', .mask = alt, .action = .spawn },
+        .{ .key = '-', .mask = alt | shift, .action = .spawn },
+        .{ .key = '=', .mask = alt | shift, .action = .spawn },
         .{ .key = 'q', .mask = alt | shift, .action = .quit },
         .{ .key = 0x1008ffb2, .mask = 0, .action = .spawn },
         .{ .key = 0xff51, .mask = alt, .action = .focus_next },

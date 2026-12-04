@@ -7,14 +7,5 @@ case "$trigger" in
   *) exit 2 ;;
 esac
 
-focus=$(xdotool getwindowfocus) || exit 0
-window_class=$(xdotool getwindowclassname "$focus" 2>/dev/null) || window_class=
-case "${window_class,,}:$trigger" in
-  st:minus) zoom=ctrl+shift+Next ;;
-  st:equal) zoom=ctrl+shift+Prior ;;
-  *) zoom=ctrl+$trigger ;;
-esac
-
-[[ $(xdotool getwindowfocus) == "$focus" ]] || exit 0
 # Release the trigger to end OXWM's passive key grab before sending input.
-exec xdotool keyup "$trigger" key --clearmodifiers "$zoom"
+exec xdotool keyup "$trigger" key --clearmodifiers "ctrl+$trigger"

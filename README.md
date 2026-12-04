@@ -3,7 +3,7 @@
 # Minarch
 
 A small, keyboard-first post-install configuration for **Arch Linux x86_64**.
-OXWM and st with Bash/ble.sh provide the desktop. Vim and Codex
+OXWM and Alacritty with Bash/ble.sh provide the desktop. Vim and Codex
 provide the development workflow. Minarch favors low idle activity and
 understandable components.
 
@@ -121,7 +121,7 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 
 | Keys | Result |
 | --- | --- |
-| Alt+Enter | Launch st |
+| Left Alt+Enter | Launch Alacritty |
 | Alt+Space | Search desktop applications by name in Rofi |
 | Alt+D | Run an installed command with dmenu |
 | Alt+F | Open Thunar |
@@ -142,8 +142,8 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 | Alt+Ctrl+Shift+Left / Up | Send window to previous monitor |
 | Alt+Ctrl+Shift+Right / Down | Send window to next monitor |
 | Alt+Minus / Equal | Decrease/increase master area by 5 percentage points (within native limits) |
-| Alt+Shift+Minus / Equal | Decrease/increase master window count |
-| Super+Shift+Minus / Equal | Zoom out/in in the focused app (uses its native zoom shortcut) |
+| Alt+Ctrl+Shift+Minus / Equal | Decrease/increase master window count |
+| Left Alt+Shift+Minus / Equal | Zoom out/in in the focused app (uses its native zoom shortcut) |
 | Alt+N | Cycle native layouts |
 | Alt+R | Select dwindle layout |
 | Alt+C | Select classic master/stack tiling |
@@ -174,23 +174,11 @@ OXWM's 1/1000 units for a five-percentage-point change.
 
 ## Terminal and Vim
 
-st 0.9.3 uses its upstream colors and font. The included patches add 5000 lines
-of scrollback, mouse-wheel and Shift+PageUp/PageDown scrolling, Shift+Home/End
-jumps, and underlined clickable HTTP(S) URLs. Ctrl+Shift+C/V copies/pastes;
-middle-click pastes PRIMARY. Hold Shift to select text when an application
-captures the mouse. Alternate-screen applications retain their own scrolling.
+Alacritty launches Bash through Minarch's `minarch-shell` launcher. It loads
+your existing `~/.bashrc` and enables ble.sh for highlighting, suggestions,
+and history search. `alacritty -e ...` runs the requested command directly.
 
-The st package launches Bash through `minarch-shell` and
-`/usr/share/minarch/bashrc`. It loads your existing `~/.bashrc`, then enables
-ble.sh if needed for highlighting, suggestions, and history search. This works
-with preserved user startup files. For a static, single-line prompt, st can
-display it while ble.sh initializes and queue early keystrokes for ble.sh.
-`st -e ...` still runs the requested command,
-and the account's login shell is unchanged. For TTY access to Minarch helpers,
-ensure your Bash configuration exports `PATH="$HOME/.local/bin:$PATH"`.
-X sessions already set that path.
-
-Open st with Alt+Enter and run `vim path/to/file` or `vim .` in a project.
+Open Alacritty with Left Alt+Enter and run `vim path/to/file` or `vim .` in a project.
 Minarch installs Vim with its stock defaults and sets `EDITOR` and `VISUAL`
 to `vim` in its Bash configuration.
 
@@ -364,8 +352,7 @@ protocol. X11 client grabs and X11's broader security limitations still apply.
 ## Packages and builds
 
 The manifests are the source of truth:
-[official packages](install/packages), [AUR pins](install/packages-aur), and
-[customized AUR st build](config/st/customize.sh). On-demand tools consume disk space but
+[official packages](install/packages) and [AUR pins](install/packages-aur). On-demand tools consume disk space but
 add no idle process merely by being installed.
 
 | Purpose | Direct official packages | Rationale / persistent activity |
@@ -375,13 +362,14 @@ add no idle process merely by being installed.
 | X configuration/inspection | xorg-xset, xorg-setxkbmap, xorg-xkbcomp, xorg-xrandr, xorg-xprop, xorg-xdpyinfo | Keyboard remapping, display setup, DPMS, and inspection; xdpyinfo is also used by startx |
 | URL/MIME opening | xdg-utils | Browser authentication links and MIME defaults without a DE |
 | Browser | firefox, firefox-ublock-origin | Privacy policies, packaged uBlock Origin, and Enhancer for YouTube from Mozilla Add-ons |
+| Terminal | alacritty | Bash terminal with ble.sh editing |
 | Launcher/media | rofi, dmenu, mpv, feh | On-demand application search, command prompts, playback and image viewing |
 | File manager | thunar | Opens on demand from Alt+F or a folder link |
 | Notifications | dunst, libnotify | D-Bus activates Dunst when a notification is sent |
 | Screen color temperature | gammastep | One-shot color temperature adjustment for Night Light |
 | Project workflow | git, openssh, vim, fastfetch | Requested editor, compact system display, Git and SSH client; sshd never enabled |
 | CLI tools | ripgrep, fd, fzf, curl, jq, bat, eza, btop, less, man-db, unzip, bash-completion | Explicitly requested tools; no background services |
-| Builds/checks | base-devel, shellcheck, libx11, libxft, libxext, fontconfig | AUR/st compilation and repo checks; gcc/make/patch come from base-devel |
+| Builds/checks | base-devel, shellcheck, libx11, libxft, libxext, fontconfig | AUR compilation and repo checks; gcc/make/patch come from base-devel |
 | Codex | openai-codex | Maintained official Arch binary package; no AUR/npm/Node requirement |
 | Screenshots | maim, slop, xclip | Region capture, selection, exact PNG X clipboard ownership |
 | Clipboard | clipmenu | dmenu text history; its small clipnotify/xsel/xdotool dependencies serve X selections; event-driven watcher |
@@ -398,18 +386,15 @@ add no idle process merely by being installed.
 | --- | --- |
 | oxwm-git | Pinned AUR recipe/source; Zig window manager with Minarch compatibility patches |
 | blesh-git | Pinned AUR recipe plus ble.sh/contrib source commits; interactive Bash editing |
-| st | AUR package with a scrollback/URL patch and Bash/ble.sh startup |
 
 AUR packages are built directly with makepkg as the normal user; no AUR helper
 is required. Build dependencies may remain installed. Official dependencies may
 include libraries for other graphical platforms without enabling those platforms.
 `xdotool` comes through clipmenu and supplies the confirmed logout action.
-Arch's ncurses owns st terminfo; the local recipe does not overwrite it.
 
 OXWM's source/recipe pins are in the AUR manifest. Its patches are in
 [config/oxwm-patches](config/oxwm-patches). The ble.sh contrib pin is recorded in
-[install/packages.sh](install/packages.sh). The st recipe records the upstream
-tarball SHA-256. Build caching includes recipe/source/config identity and the
+[install/packages.sh](install/packages.sh). Build caching includes recipe/source/config identity and the
 installed package version, so changed or removed builds are retried.
 Changed builds are reinstalled even when the package version stays the same;
 failed installs do not advance the cache. Stamps from the older installer are
@@ -460,9 +445,7 @@ RAM, CPU, boot-time, or battery-life claims.
 
 Run `update` in the terminal to upgrade packages. With Yay installed, it updates
 repository and AUR packages. Otherwise it uses `sudo pacman -Syu --noconfirm`
-for repository packages. Sudo may still ask for your password. Yay uses Minarch’s makepkg wrapper to
-apply the local st customizations when building an AUR st upgrade. If a new
-release breaks the patch, update the patch before retrying the upgrade.
+for repository packages. Sudo may still ask for your password.
 
 ```sh
 sudo pacman -Syu
@@ -504,7 +487,7 @@ Managed user and system files follow the same rules:
 - To restore, move the replacement aside and move `original` back to its old
   pathname; use sudo for system paths. Symlinks are backed up as links.
 
-Package-owned files, including st's launcher, are updated by pacman. The
+Package-owned files are updated by pacman. The
 installer never uninstalls unrelated packages or removes user-owned services.
 
 ## Checks and troubleshooting
@@ -546,9 +529,9 @@ lid/suspend/resume, GPU acceleration, display/input hotplug, audio, and brightne
 | Area | Checks |
 | --- | --- |
 | Xorg | Start from a local TTY without sudo. Inspect `~/.local/share/xorg/Xorg.0.log`, `journalctl -b`, `lspci -k`, and `xrandr`. |
-| OXWM | Run `oxwm --validate ~/.config/oxwm/config.lua`; parser tests cover all 67 bindings and duplicate combinations. |
+| OXWM | Run `oxwm --validate ~/.config/oxwm/config.lua`; parser tests cover all 69 bindings and duplicate combinations. |
 | Lock/session | Inspect `journalctl --user -u minarch-lock.service` and `systemctl --user status minarch-session.target`; confirm DISPLAY and XDG_SESSION_ID in `systemctl --user show-environment`. |
-| st | Check `fc-match 'JetBrainsMono Nerd Font'`, `locale`, and `infocmp st-256color`; rerun the installer after source/config changes. |
+| Alacritty | Check `alacritty -v` for startup diagnostics and `fc-match 'JetBrainsMono Nerd Font'` for font selection. |
 | Firefox | Restart fully, inspect `about:policies` for errors and `about:addons` for the extensions. |
 | Audio | Reboot after installing sound firmware. If only Dummy Output appears, check `cat /proc/asound/cards` for kernel-detected cards and `wpctl status` for available outputs. Inspect `journalctl --user -b -u wireplumber.service` for routing errors. |
 | Network | Inspect your existing stack; use `nmcli` with NetworkManager. |

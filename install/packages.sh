@@ -170,23 +170,3 @@ install_local_packages() {
     build_package "$name" "$recipe" "$upstream"
   done
 }
-
-install_st() (
-  local wrapper="$ROOT/config/st/makepkg"
-  local work archive
-  if [[ $(pacman -Qq st 2>/dev/null) != st ]] ||
-      ! cmp -s "$ROOT/config/st/bashrc" /usr/share/minarch/bashrc; then
-    log 'Build the AUR st package with Minarch customizations'
-    work=$(mktemp -d)
-    trap 'rm -rf -- "$work"' EXIT
-    git clone --quiet https://aur.archlinux.org/st.git "$work"
-    cd "$work"
-    "$wrapper" --syncdeps --cleanbuild --clean
-    archive=$("$wrapper" --packagelist)
-    sudo pacman -U -- "$archive"
-  fi
-  yay -Pg --makepkg "$wrapper" --save >/dev/null
-  if pacman -Qq st-minarch-debug >/dev/null 2>&1; then
-    sudo pacman -R -- st-minarch-debug
-  fi
-)
