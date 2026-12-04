@@ -29,10 +29,27 @@ scale highlight { background-image: none; background: #7aa2f7; min-height: 4px; 
 scale slider { background-image: none; background: #c0caf5; border: 1px solid #7aa2f7; min-width: 13px; min-height: 13px; box-shadow: none; }
 scale value { color: #c0caf5; font-size: 12px; margin-left: 12px; min-width: 48px; }
 scale:disabled highlight, scale:disabled slider { background: #5b6077; border-color: #5b6077; }
-switch { background: #34384b; }
-switch:checked { background: #7aa2f7; }
-switch slider { background: #cbd1df; }
-switch:disabled { background: #292c3c; }
+switch {
+  background: #34384b;
+  border: 1px solid #5b6077;
+  border-radius: 14px;
+  box-shadow: none;
+  min-width: 48px;
+  min-height: 24px;
+}
+switch:checked { background: #7aa2f7; border-color: #7aa2f7; }
+switch slider {
+  background: #cbd1df;
+  border: none;
+  border-radius: 50%;
+  box-shadow: none;
+  margin: 3px;
+  min-width: 18px;
+  min-height: 18px;
+}
+switch:checked slider { background: #1a1b26; }
+switch:disabled { background: #292c3c; border-color: #45495f; }
+switch:checked:disabled { background: #454f70; border-color: #5b6077; }
 switch:disabled slider { background: #72788b; }
 progressbar trough { background: #34384b; min-height: 6px; }
 progressbar progress { background: #7aa2f7; min-height: 6px; }
