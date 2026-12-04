@@ -143,6 +143,7 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 | Alt+Ctrl+Shift+Right / Down | Send window to next monitor |
 | Alt+Minus / Equal | Decrease/increase master area by 5 percentage points (within native limits) |
 | Alt+Shift+Minus / Equal | Decrease/increase master window count |
+| Super+Shift+Minus / Equal | Zoom out/in in the focused app (uses its native zoom shortcut) |
 | Alt+N | Cycle native layouts |
 | Alt+R | Select dwindle layout |
 | Alt+C | Select classic master/stack tiling |

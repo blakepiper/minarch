@@ -12,6 +12,8 @@ install_user() {
       6d91871191ad6f0ffce40559539d6443f7e81281b7c31f0ea81025af6cbec2df
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
       071f306199af5de44643327cdb0fb1a80d1594e5c9967a051a913751c57a4fa5
+    upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
+      f937775186863fbfae1bc4187655031e761207c4dfec7d0cdff098ad38127e8f
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       4674cd177918b0b987db02c86232c8310d36bbb456d6645a362b96ad738823d9
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \

@@ -109,6 +109,8 @@ oxwm.key.bind({ mod }, "minus", oxwm.set_master_factor(-50))
 oxwm.key.bind({ mod }, "equal", oxwm.set_master_factor(50))
 oxwm.key.bind({ mod, "Shift" }, "minus", oxwm.inc_num_master(-1))
 oxwm.key.bind({ mod, "Shift" }, "equal", oxwm.inc_num_master(1))
+oxwm.key.bind({ "Mod4", "Shift" }, "minus", oxwm.spawn("minarch-window-zoom minus"))
+oxwm.key.bind({ "Mod4", "Shift" }, "equal", oxwm.spawn("minarch-window-zoom equal"))
 oxwm.key.bind({ mod }, "N", oxwm.layout.cycle())
 -- The control menu sends this native quit binding after confirmation. OXWM
 -- currently has no external quit IPC. No window geometry is simulated.
