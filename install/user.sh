@@ -36,6 +36,8 @@ install_user() {
       221209e6fad810fe9451d3de6a68206eb44d0c5e6d0d41d425ae006a7321f799
     upgrade_shipped_file "$ROOT/lib/blix-settings/style.css" "$data_home/minarch/blix-settings/style.css" \
       b8d2763624d2382027f835ca6e487da010c13bcbe3a0bea00ba1ae19fc6cec33
+    upgrade_shipped_file "$ROOT/lib/blix-settings/style.css" "$data_home/minarch/blix-settings/style.css" \
+      80dbf603f9f70358ff12fcbcad62c6e8f9d9a6eeb91ca00e52874aa38a0ab68c
     upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
       b160ca8de4350159c35e078973dddf4f086913085e6fbfe13771e1241b9dfb87
     upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \

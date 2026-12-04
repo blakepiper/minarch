@@ -30,27 +30,40 @@ scale slider { background-image: none; background: #c0caf5; border: 1px solid #7
 scale value { color: #c0caf5; font-size: 12px; margin-left: 12px; min-width: 48px; }
 scale:disabled highlight, scale:disabled slider { background: #5b6077; border-color: #5b6077; }
 switch {
-  background: #34384b;
+  background-color: #34384b;
+  background-image: radial-gradient(circle closest-side, #cbd1df 90%, transparent 100%);
+  background-position: 12% center;
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
   border: 1px solid #5b6077;
   border-radius: 14px;
   box-shadow: none;
   min-width: 48px;
   min-height: 24px;
+  transition: none;
 }
-switch:checked { background: #7aa2f7; border-color: #7aa2f7; }
+switch:checked {
+  background-color: #7aa2f7;
+  background-image: radial-gradient(circle closest-side, #1a1b26 90%, transparent 100%);
+  background-position: 88% center;
+  border-color: #7aa2f7;
+}
+/* Keep the native switch input and layout. Paint the thumb from :checked so
+   it stays in sync with the track even if GTK leaves the slider on the left. */
 switch slider {
-  background: #cbd1df;
+  background: transparent;
   border: none;
-  border-radius: 50%;
   box-shadow: none;
   margin: 3px;
   min-width: 18px;
   min-height: 18px;
 }
-switch:checked slider { background: #1a1b26; }
-switch:disabled { background: #292c3c; border-color: #45495f; }
-switch:checked:disabled { background: #454f70; border-color: #5b6077; }
-switch:disabled slider { background: #72788b; }
+switch:disabled {
+  background-color: #292c3c;
+  background-image: radial-gradient(circle closest-side, #72788b 90%, transparent 100%);
+  border-color: #45495f;
+}
+switch:checked:disabled { background-color: #454f70; border-color: #5b6077; }
 progressbar trough { background: #34384b; min-height: 6px; }
 progressbar progress { background: #7aa2f7; min-height: 6px; }
 separator { background: #34354a; }
