@@ -1,0 +1,180 @@
+diff --git a/src/bar/bar.zig b/src/bar/bar.zig
+index af3746f..3b7cd7b 100644
+--- a/src/bar/bar.zig
++++ b/src/bar/bar.zig
+@@ -58,6 +58,7 @@ pub const Bar = struct {
+         monitor: *Monitor,
+         config: config_mod.Config,
+         with_systray: bool,
++        visible: bool,
+     ) ?*Bar {
+         const bar = allocator.create(Bar) catch return null;
+ 
+@@ -85,10 +86,8 @@ pub const Bar = struct {
+ 
+         if (std.mem.eql(u8, config.bar_position, "top")) {
+             bar_y = monitor.mon_y;
+-            monitor.win_y = monitor.mon_y + bar_height;
+         } else if (std.mem.eql(u8, config.bar_position, "bottom")) {
+             bar_y = monitor.mon_y + monitor.mon_h - bar_height;
+-            monitor.win_y = monitor.mon_y;
+         } else {
+             return null;
+         }
+@@ -121,8 +120,6 @@ pub const Bar = struct {
+         const graphics_context = xlib.XCreateGC(display, pixmap, 0, null);
+         const xft_draw = xlib.XftDrawCreate(display, pixmap, visual, colormap);
+ 
+-        _ = xlib.XMapWindow(display, window);
+-
+         const systray: ?*Systray = if (with_systray)
+             Systray.init(allocator, display, screen, window, bar_height, config.scheme_normal.background)
+         else
+@@ -153,11 +150,24 @@ pub const Bar = struct {
+         };
+ 
+         monitor.bar_win = window;
+-        monitor.win_h = monitor.mon_h - bar_height;
++        bar.setVisible(display, config.bar_position, visible);
+ 
+         return bar;
+     }
+ 
++    pub fn setVisible(self: *Bar, display: *xlib.Display, position: []const u8, visible: bool) void {
++        const reserved_height = if (visible) self.height else 0;
++        self.monitor.win_h = self.monitor.mon_h - reserved_height;
++        self.monitor.win_y = self.monitor.mon_y;
++        if (std.mem.eql(u8, position, "top")) self.monitor.win_y += reserved_height;
++
++        if (visible) {
++            _ = xlib.XMapWindow(display, self.window);
++        } else {
++            _ = xlib.XUnmapWindow(display, self.window);
++        }
++    }
++
+     /// Destroys the bar's X resources and frees the allocation.
+     pub fn destroy(self: *Bar, display: *xlib.Display) void {
+         if (self.systray) |tray| tray.deinit();
+diff --git a/src/monitor.zig b/src/monitor.zig
+index 98eb955..4172755 100644
+--- a/src/monitor.zig
++++ b/src/monitor.zig
+@@ -16,7 +16,6 @@ pub const Pertag = struct {
+     mfacts: [13]f32 = [_]f32{0.55} ** 13,
+     sellts: [13]u32 = [_]u32{0} ** 13,
+     ltidxs: [13][6]?*const Layout = [_][6]?*const Layout{.{ null, null, null, null, null, null }} ** 13,
+-    showbars: [13]bool = [_]bool{true} ** 13,
+ };
+ 
+ pub const Monitor = struct {
+@@ -43,7 +42,6 @@ pub const Monitor = struct {
+     sel_tags: u32 = 0,
+     sel_lt: u32 = 0,
+     tagset: [2]u32 = .{ 1, 1 },
+-    show_bar: bool = true,
+     top_bar: bool = true,
+     clients: ?*Client = null,
+     sel: ?*Client = null,
+diff --git a/src/wm/actions.zig b/src/wm/actions.zig
+index 1c06a8e..34cc277 100644
+--- a/src/wm/actions.zig
++++ b/src/wm/actions.zig
+@@ -6,7 +6,6 @@ const lua = @import("../config/lua.zig");
+ const core = @import("core.zig");
+ const tiling = @import("../layouts/tiling.zig");
+ const monitor_mod = @import("../monitor.zig");
+-const bar_mod = @import("../bar/bar.zig");
+ const wm_mod = @import("wm.zig");
+ const xlib = @import("../x11/xlib.zig");
+ 
+@@ -159,12 +158,6 @@ pub fn toggleView(tag_mask: u32, wm: *WindowManager) void {
+         monitor.mfact = monitor.pertag.mfacts[monitor.pertag.curtag];
+         monitor.sel_lt = monitor.pertag.sellts[monitor.pertag.curtag];
+ 
+-        const new_show_bar = monitor.pertag.showbars[monitor.pertag.curtag];
+-        if (new_show_bar != monitor.show_bar) {
+-            monitor.show_bar = new_show_bar;
+-            updateBarVisibility(monitor, wm);
+-        }
+-
+         core.focusTopClient(monitor, wm);
+         core.arrange(monitor, wm);
+         wm.invalidateBars();
+@@ -199,32 +192,15 @@ pub fn toggleGaps(wm: *WindowManager) void {
+     core.arrange(monitor, wm);
+ }
+ 
+-pub fn updateBarVisibility(monitor: *Monitor, wm: *WindowManager) void {
+-    const bar = bar_mod.windowToBar(wm.bars, monitor.bar_win) orelse return;
+-
+-    if (monitor.show_bar) {
+-        _ = xlib.XMapWindow(wm.display.handle, bar.window);
+-        monitor.win_h -= bar.height;
+-        if (std.mem.eql(u8, wm.config.bar_position, "top")) {
+-            monitor.win_y += bar.height;
+-        }
+-    } else {
+-        _ = xlib.XUnmapWindow(wm.display.handle, bar.window);
+-        monitor.win_h += bar.height;
+-        if (std.mem.eql(u8, wm.config.bar_position, "top")) {
+-            monitor.win_y -= bar.height;
+-        }
+-    }
+-}
+-
+ pub fn toggleBar(wm: *WindowManager) void {
+-    const monitor = wm.selected_monitor orelse return;
+-    monitor.show_bar = !monitor.show_bar;
+-    monitor.pertag.showbars[monitor.pertag.curtag] = monitor.show_bar;
++    wm.show_bars = !wm.show_bars;
++    wm.closeSlider();
+ 
+-    updateBarVisibility(monitor, wm);
+-
+-    core.arrange(monitor, wm);
++    var current_bar = wm.bars;
++    while (current_bar) |bar| : (current_bar = bar.next) {
++        bar.setVisible(wm.display.handle, wm.config.bar_position, wm.show_bars);
++        core.arrange(bar.monitor, wm);
++    }
+     wm.invalidateBars();
+ }
+ 
+diff --git a/src/wm/core.zig b/src/wm/core.zig
+index 23a0ace..2393436 100644
+--- a/src/wm/core.zig
++++ b/src/wm/core.zig
+@@ -774,12 +774,6 @@ pub fn view(tag_mask: u32, wm: *WindowManager) void {
+     monitor.mfact = monitor.pertag.mfacts[monitor.pertag.curtag];
+     monitor.sel_lt = monitor.pertag.sellts[monitor.pertag.curtag];
+ 
+-    const new_show_bar = monitor.pertag.showbars[monitor.pertag.curtag];
+-    if (new_show_bar != monitor.show_bar) {
+-        monitor.show_bar = new_show_bar;
+-        window_manager.actions.updateBarVisibility(monitor, wm);
+-    }
+-
+     focusTopClient(monitor, wm);
+     arrange(monitor, wm);
+     wm.invalidateBars();
+diff --git a/src/wm/wm.zig b/src/wm/wm.zig
+index 470f87c..b1b2ed8 100644
+--- a/src/wm/wm.zig
++++ b/src/wm/wm.zig
+@@ -81,6 +81,7 @@ pub const WindowManager = struct {
+ 
+     /// Head of the linked list of status bars (one per monitor).
+     bars: ?*Bar,
++    show_bars: bool = true,
+     slider: ?slider_mod.Slider = null,
+ 
+     chord: ChordState,
+@@ -448,6 +449,7 @@ pub const WindowManager = struct {
+                 monitor,
+                 self.config,
+                 is_first_bar and want_systray,
++                self.show_bars,
+             ) orelse {
+                 current_monitor = monitor.next;
+                 continue;

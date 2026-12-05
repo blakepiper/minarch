@@ -129,6 +129,7 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 | Alt+S | Open or focus Blix Settings |
 | Alt+Q | Close focused window |
 | Alt+P | Toggle focused window floating |
+| Alt+T | Toggle the top bar across all workspaces and monitors |
 | Alt+Shift+F | Toggle fullscreen |
 | Alt+Tab | Previous numbered tag, wrapping; **not** last-visited tag |
 | Alt+1…9 | View tag 1…9 (Lua indices 0…8) |
@@ -529,7 +530,7 @@ lid/suspend/resume, GPU acceleration, display/input hotplug, audio, and brightne
 | Area | Checks |
 | --- | --- |
 | Xorg | Start from a local TTY without sudo. Inspect `~/.local/share/xorg/Xorg.0.log`, `journalctl -b`, `lspci -k`, and `xrandr`. |
-| OXWM | Run `oxwm --validate ~/.config/oxwm/config.lua`; parser tests cover all 69 bindings and duplicate combinations. |
+| OXWM | Run `oxwm --validate ~/.config/oxwm/config.lua`; parser tests cover all 71 bindings and duplicate combinations. |
 | Lock/session | Inspect `journalctl --user -u minarch-lock.service` and `systemctl --user status minarch-session.target`; confirm DISPLAY and XDG_SESSION_ID in `systemctl --user show-environment`. |
 | Alacritty | Check `alacritty -v` for startup diagnostics and `fc-match 'JetBrainsMono Nerd Font'` for font selection. |
 | Firefox | Restart fully, inspect `about:policies` for errors and `about:addons` for the extensions. |
