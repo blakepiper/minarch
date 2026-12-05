@@ -155,6 +155,7 @@ class ConfigSafety(Sandbox):
                            if line.strip() not in {
                                "underline = true,",
                                'oxwm.key.bind({ "Mod4", "Shift" }, "Q", oxwm.quit())',
+                               'oxwm.key.bind({ mod }, "T", oxwm.toggle_bar())',
                            } and '"minarch-window-zoom ' not in line)
         previous = previous.replace('set_terminal("alacritty")', 'set_terminal("st")')
         previous = previous.replace('-terminal alacritty"', '-terminal st"')

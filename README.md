@@ -99,7 +99,8 @@ The installer and session helpers honor `XDG_CONFIG_HOME`, falling back to
 the user service environment. Picom's launcher resolves its config there too.
 
 OXWM starts each workspace in dwindle layout with upstream gaps, borders, and
-bar styling. Click **Vol** for the volume slider or **Bri** for the brightness
+bar styling. The bar starts hidden at login. Press **Alt+T** to toggle it on
+all monitors. Click **Vol** for the volume slider or **Bri** for the brightness
 slider on systems with a panel backlight or an accessible DDC/CI monitor.
 Click **Bat** on a laptop to query its power-profile service and select an
 available mode in dmenu.

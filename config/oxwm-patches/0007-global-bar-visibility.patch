@@ -166,7 +166,7 @@ index 470f87c..b1b2ed8 100644
  
      /// Head of the linked list of status bars (one per monitor).
      bars: ?*Bar,
-+    show_bars: bool = true,
++    show_bars: bool = false,
      slider: ?slider_mod.Slider = null,
  
      chord: ChordState,
