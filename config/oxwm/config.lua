@@ -7,6 +7,9 @@ oxwm.set_tags({ "1", "2", "3", "4", "5", "6", "7", "8", "9" })
 -- Dwindle gives new windows recursive Fibonacci-style splits instead of the
 -- traditional master/stack arrangement.
 oxwm.set_layout("dwindle")
+oxwm.gaps.disable()
+oxwm.border.set_width(1)
+oxwm.border.set_focused_color(0xffffff)
 -- OXWM stores the selected layout per workspace; initialize every workspace
 -- explicitly so each tag starts in dwindle mode on every monitor.
 for i = 1, 9 do
@@ -14,8 +17,7 @@ for i = 1, 9 do
 end
 oxwm.set_attach_method("bottom")
 
--- OXWM requires a color for custom status blocks. Use its default bar foreground.
-local block_foreground = 0xbbbbbb
+-- Use the status-block palette from the stock OXWM configuration.
 local blocks = {}
 -- The X session detects the battery name once.
 local battery = os.getenv("MINARCH_BATTERY")
@@ -31,7 +33,7 @@ if battery and battery:match("^[%w_%-]+$") then
         discharging = "Bat {}% {}",
         full = "Bat {}% full",
         interval = 30,
-        color = block_foreground,
+        color = 0x9ece6a,
         underline = true,
         click = "blix-settings-apply power-menu",
       }))
@@ -43,7 +45,7 @@ table.insert(blocks, oxwm.bar.block.shell({
   command = "oxwm-volume",
   interval = 0,
   refresh_property = "_MINARCH_VOLUME",
-  color = block_foreground,
+  color = 0xf7768e,
   underline = true,
   click = {
     command = "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ {}%",
@@ -57,7 +59,7 @@ if brightness == "backlight" or brightness == "ddc" then
     command = brightness == "ddc" and "minarch-monitor-brightness" or "oxwm-brightness",
     interval = 0,
     refresh_property = "_MINARCH_BRIGHTNESS",
-    color = block_foreground,
+    color = 0x7aa2f7,
     underline = true,
     click = {
       command = brightness == "ddc" and "minarch-monitor-brightness {}"
@@ -70,7 +72,7 @@ table.insert(blocks, oxwm.bar.block.datetime({
   format = "{}",
   date_format = "%a, %b %d - %H:%M",
   interval = 60,
-  color = block_foreground,
+  color = 0x0db9d7,
   underline = true,
 }))
 oxwm.bar.set_blocks(blocks)

@@ -151,7 +151,20 @@ class ConfigSafety(Sandbox):
         target = self.home / ".config/oxwm/config.lua"
         target.parent.mkdir(parents=True)
         current = (ROOT / "config/oxwm/config.lua").read_text()
-        previous = "".join(line for line in current.splitlines(keepends=True)
+        previous_stock = "".join(line for line in current.splitlines(keepends=True)
+                                 if line.strip() not in {
+                                     "oxwm.gaps.disable()",
+                                     "oxwm.border.set_width(1)",
+                                     "oxwm.border.set_focused_color(0xffffff)",
+                                 })
+        previous_stock = previous_stock.replace(
+            "-- Use the status-block palette from the stock OXWM configuration.",
+            "-- OXWM requires a color for custom status blocks. Use its default bar foreground.\n"
+            "local block_foreground = 0xbbbbbb",
+        )
+        for color in ("0x9ece6a", "0xf7768e", "0x7aa2f7", "0x0db9d7"):
+            previous_stock = previous_stock.replace(f"color = {color},", "color = block_foreground,")
+        previous = "".join(line for line in previous_stock.splitlines(keepends=True)
                            if line.strip() not in {
                                "underline = true,",
                                'oxwm.key.bind({ "Mod4", "Shift" }, "Q", oxwm.quit())',
@@ -161,14 +174,15 @@ class ConfigSafety(Sandbox):
         previous = previous.replace('-terminal alacritty"', '-terminal st"')
         previous = previous.replace('{ mod, "Control", "Shift" }, "minus"', '{ mod, "Shift" }, "minus"')
         previous = previous.replace('{ mod, "Control", "Shift" }, "equal"', '{ mod, "Shift" }, "equal"')
-        target.write_text(previous)
         custom = target.with_name("custom.lua")
         custom.write_text("-- user file\n")
-        run([str(ROOT / "install.sh"), "--config-only"], env=self.env)
-        self.assertEqual(target.read_text(), current)
-        self.assertEqual(custom.read_text(), "-- user file\n")
-        backup = next(target.parent.glob("config.lua.backup.*/original"))
-        self.assertEqual(backup.read_text(), previous)
+        for stock_config in (previous_stock, previous):
+            target.write_text(stock_config)
+            run([str(ROOT / "install.sh"), "--config-only"], env=self.env)
+            self.assertEqual(target.read_text(), current)
+            self.assertEqual(custom.read_text(), "-- user file\n")
+            backups = [backup.read_text() for backup in target.parent.glob("config.lua.backup.*/original")]
+            self.assertIn(stock_config, backups)
 
     def test_rerun_upgrades_stock_update_alias_and_keeps_gtk_preferences(self):
         bashrc = self.home / ".bashrc"
