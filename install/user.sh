@@ -54,6 +54,8 @@ install_user() {
       b7065b3496a77143025bdbe980b03df09345042d0a735cc8e298776ed0308e7c
     upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
       0d84ea0f8ccbe74445565562e9dcc2aaa0570f39b3ef575c6e825db81ecaec62
+    upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
+      acbd3e312bde96d5f8fcf124f49c602fb3b7c1c092f4fb4ec4b26f42a64e325e
     upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \
       faf4c79b4d19f1a2625b1610b36efa62965b4e2a1a50add05db55c36c1742583
     upgrade_shipped_file "$ROOT/config/bash/bashrc" "$HOME/.bashrc" \

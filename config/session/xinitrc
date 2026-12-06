@@ -80,6 +80,12 @@ if ! "$ready"; then
   echo 'No suspend-lock inhibitor; inspect journalctl --user -u minarch-lock.service.' >&2
   exit 1
 fi
+# With xwallpaper installed, set MINARCH_WALLPAPER or use minarch/wallpaper.png
+# under XDG_CONFIG_HOME. The daemon redraws when RandR outputs change.
+wallpaper=${MINARCH_WALLPAPER:-"$XDG_CONFIG_HOME/minarch/wallpaper.png"}
+if [[ -r $wallpaper ]] && command -v xwallpaper >/dev/null; then
+  xwallpaper --daemon --zoom "$wallpaper"
+fi
 oxwm || exit $?
 
 # greetd owns tty1. Switch to the text login before xinit tears down X.
