@@ -97,6 +97,8 @@ class Window(Gtk.ApplicationWindow):
         self.preferences = DemoPreferences() if demo else core.Preferences()
         self.defaults = self.demo.defaults if demo else core.defaults()
         self.executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="blix-settings")
+        self.writes = ThreadPoolExecutor(max_workers=1, thread_name_prefix="settings-writes")
+        self.radio_timer = None
         self.closed = False
         self.connect("notify::is-active", self.refresh_on_focus)
         self.syncing = False
@@ -236,10 +238,10 @@ class Window(Gtk.ApplicationWindow):
                     radio = DemoRadio(self.demo, page)
                 elif page == "network":
                     from radios import Network
-                    radio = Network(self.radio_changed)
+                    radio = Network(lambda: self.radio_changed("network"))
                 elif self.defaults.get("capabilities", {}).get("hasBluetooth", True):
                     from radios import Bluetooth
-                    radio = Bluetooth(self.radio_changed, self.prompt, self.notify)
+                    radio = Bluetooth(lambda: self.radio_changed("bluetooth"), self.prompt, self.notify)
             except Exception as error:
                 self.radio_errors[page] = str(error)
             self.radios[page] = radio
@@ -254,8 +256,8 @@ class Window(Gtk.ApplicationWindow):
         else:
             self.attempt(lambda: subprocess.Popen([core.TOOLS["connectionEditor"]]))
 
-    def run(self, function, done=None, failed=None):
-        future = self.executor.submit(function)
+    def run(self, function, done=None, failed=None, *, executor=None):
+        future = (executor or self.executor).submit(function)
         def complete(_):
             def update():
                 if self.closed:
@@ -353,13 +355,40 @@ class Window(Gtk.ApplicationWindow):
         except Exception as error:
             finished(error)
 
-    def radio_changed(self):
-        if not self.closed and self.page in ("network", "bluetooth") and not self.dialogs:
-            def once():
-                self.invalidate(self.page)
+    def radio_changed(self, page):
+        if self.closed or self.page != page or self.radio_timer is not None:
+            return
+
+        def once():
+            self.radio_timer = None
+            if not self.closed and self.page == page:
                 self.refresh()
-                return False
-            GLib.idle_add(once)
+            return False
+
+        self.radio_timer = GLib.timeout_add(150, once)
+
+    def refresh_bluetooth(self, radio):
+        if "bluetooth" in self.refreshing:
+            self.bluetooth_again = True
+            return
+        self.refreshing.add("bluetooth")
+        self.bluetooth_again = False
+        revision = self.revisions.get("bluetooth", 0)
+
+        def finish(state=None, error=None):
+            self.refreshing.discard("bluetooth")
+            if self.closed or self.page != "bluetooth":
+                return
+            if self.revisions.get("bluetooth", 0) != revision:
+                self.bluetooth_again = True
+            elif error:
+                self.notify(error, True)
+            else:
+                self.attempt(lambda: self.build_radio("bluetooth", state))
+            if self.bluetooth_again:
+                self.radio_changed("bluetooth")
+
+        radio.snapshot_async(finish, lambda error: finish(error=error))
 
     def search_changed(self, *_):
         query = self.search.get_text().strip().lower()
@@ -381,6 +410,9 @@ class Window(Gtk.ApplicationWindow):
             self.radios["bluetooth"].stop_scan()
         if self.page == "audio":
             self.stop_meter()
+        if self.radio_timer is not None:
+            GLib.source_remove(self.radio_timer)
+            self.radio_timer = None
         self.page = row.page_name
         self.stack.set_visible_child_name(self.page)
         self.refresh()
@@ -461,7 +493,7 @@ class Window(Gtk.ApplicationWindow):
     def refresh(self):
         if self.closed:
             return False
-        if not self.page or self.page in self.refreshing or self.dialogs or self.preview:
+        if not self.page or (self.page != "bluetooth" and self.page in self.refreshing) or self.dialogs or self.preview:
             return True
         page = self.page
         function = done = None
@@ -483,6 +515,8 @@ class Window(Gtk.ApplicationWindow):
                 body = self.clear(page)
                 body.pack_start(label(self.radio_errors.get(page, "This service is unavailable."), wrap=True), False, False, 0)
                 body.show_all()
+            elif page == "bluetooth" and not self.demo:
+                self.refresh_bluetooth(radio)
             else:
                 self.attempt(lambda: self.build_radio(page, radio.snapshot()))
         elif page == "power":
@@ -584,12 +618,10 @@ class Window(Gtk.ApplicationWindow):
         body.pack_start(overview, False, False, 0)
         settings = self.card(body, "Display arrangement")
         enabled = [item for item in connected if item["enabled"]]
-        current_layout = "mirror" if len(enabled) > 1 and all(
-            (item["x"], item["y"], item["mode"]) == (enabled[0]["x"], enabled[0]["y"], enabled[0]["mode"])
-            for item in enabled) else "extend"
+        current_layout = "mirror" if core.mirror_geometry(enabled) else "extend"
         self.display_layout = combo([("extend", "Extend"), ("mirror", "Mirror")], current_layout)
         self.connect_control(self.display_layout, "changed", lambda *_: self.display_changed())
-        self.row(settings, "Layout", self.display_layout, "Mirroring shares a resolution; each display keeps its own refresh rate.")
+        self.row(settings, "Layout", self.display_layout, "Mirroring shares a desktop size; each display keeps its own refresh rate.")
         primary = next((item["name"] for item in connected if item["primary"]), connected[0]["name"])
         self.display_primary = combo([(item["name"], item["name"]) for item in connected], primary)
         self.connect_control(self.display_primary, "changed", lambda *_: self.display_changed())
@@ -681,6 +713,12 @@ class Window(Gtk.ApplicationWindow):
             GLib.source_remove(self.nightlight_timer)
         self.nightlight_timer = GLib.timeout_add(1 if toggle else 300, self.flush_nightlight)
 
+    def apply_nightlight(self, enabled, intensity):
+        if self.demo:
+            self.preferences.update("nightlight", {"enabled": enabled, "intensity": intensity})
+        else:
+            core.set_nightlight(enabled, intensity, self.preferences)
+
     def flush_nightlight(self):
         self.nightlight_timer = None
         if self.saving_nightlight or self.nightlight_pending is None or self.closed:
@@ -688,11 +726,6 @@ class Window(Gtk.ApplicationWindow):
         enabled, intensity = self.nightlight_pending
         self.nightlight_pending = None
         self.saving_nightlight = True
-        def apply():
-            if self.demo:
-                self.preferences.update("nightlight", {"enabled": enabled, "intensity": intensity})
-            else:
-                core.set_nightlight(enabled, intensity, self.preferences)
         def finished(result, error=False):
             self.saving_nightlight = False
             if error:
@@ -710,7 +743,8 @@ class Window(Gtk.ApplicationWindow):
                 self.syncing = False
             self.invalidate("display", rebuild=False)
             self.refresh()
-        self.run(apply, finished, lambda error: finished(error, True))
+        self.run(lambda: self.apply_nightlight(enabled, intensity), finished,
+                 lambda error: finished(error, True), executor=self.writes)
         return False
 
     def save_transparency(self):
@@ -884,7 +918,7 @@ class Window(Gtk.ApplicationWindow):
                 else:
                     self.invalidate("display" if key == "brightness" else "audio", False)
                     self.refresh()
-            self.run(latest, finished, lambda error: finished(error, True))
+            self.run(latest, finished, lambda error: finished(error, True), executor=self.writes)
             return False
         self.pending_sliders[key] = GLib.timeout_add(180, apply)
 
@@ -1135,7 +1169,7 @@ class Window(Gtk.ApplicationWindow):
             powered.set_sensitive(("bluetooth", adapter["path"]) not in self.pending_radios)
             self.connect_control(powered, "notify::active", lambda widget, _, adapter=adapter:
                 self.radio_request("bluetooth", adapter["path"], "Updating…",
-                    lambda done, value=widget.get_active(): (self.radios["bluetooth"].toggle(adapter["path"], value), done(None))))
+                    lambda done, value=widget.get_active(): self.radios["bluetooth"].toggle(adapter["path"], value, done)))
             self.row(card, "Bluetooth", powered)
             scanning = adapter.get("scanning", False)
             scan = button("Stop discovery" if scanning else "Join discovery" if adapter.get("discovering") else "Find devices",
@@ -1407,7 +1441,7 @@ class Window(Gtk.ApplicationWindow):
                 if not live:
                     raise SettingsError("This pointing device was disconnected.")
                 core.set_input(live, values)
-            self.preferences.update_input_device(device["key"], None if restore else values)
+            self.preferences.update_input_device(device["key"], None if restore else values, device.get("legacy_key"))
         def finished(_, error=False):
             self.pending_inputs.discard(device["key"])
             if error:
@@ -1479,7 +1513,16 @@ class Window(Gtk.ApplicationWindow):
         if self.nightlight_timer is not None:
             GLib.source_remove(self.nightlight_timer)
             self.nightlight_timer = None
-        self.nightlight_pending = None
+        # Drain the last edits in submission order, including any made during a write.
+        if self.radio_timer is not None:
+            GLib.source_remove(self.radio_timer)
+        if self.nightlight_pending is not None:
+            self.writes.submit(self.apply_nightlight, *self.nightlight_pending)
+            self.nightlight_pending = None
+        for command in self.slider_commands.values():
+            self.writes.submit(command)
+        self.slider_commands.clear()
+        self.writes.shutdown(wait=False)
         self.closed = True
         for source in self.pending_sliders.values():
             GLib.source_remove(source)

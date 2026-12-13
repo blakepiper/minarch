@@ -270,17 +270,14 @@ class PairingAgent(dbus.service.Object):
 class Bluetooth:
     def __init__(self, changed, prompt, notify):
         DBusGMainLoop(set_as_default=True)
-        self.bus = dbus.SystemBus()
+        self.bus = dbus.SystemBus(private=True)
+        self.closed = False
         self.changed, self.notify = changed, notify
         self.agent = PairingAgent(self.bus, prompt, notify)
         self.scanning = None
         self.scan_timeout = None
-        try:
-            self.manager = dbus.Interface(self.bus.get_object("org.bluez", "/org/bluez"), "org.bluez.AgentManager1")
-            self.manager.RegisterAgent(self.agent.__dbus_object_path__, "KeyboardDisplay", timeout=3)
-        except dbus.DBusException:
-            self.agent.remove_from_connection()
-            raise
+        self.call("/org/bluez", "org.bluez.AgentManager1", "RegisterAgent", "os",
+                  (self.agent.__dbus_object_path__, "KeyboardDisplay"))
         # Keep Blueman's session agent as the default for other applications.
         self.matches = [self.bus.add_signal_receiver(lambda *_: changed(), signal_name=signal,
             dbus_interface=interface, bus_name="org.bluez") for signal, interface in (
@@ -288,10 +285,31 @@ class Bluetooth:
                 ("InterfacesRemoved", "org.freedesktop.DBus.ObjectManager"),
                 ("PropertiesChanged", "org.freedesktop.DBus.Properties"))]
 
-    def snapshot(self):
-        manager = dbus.Interface(self.bus.get_object("org.bluez", "/"), "org.freedesktop.DBus.ObjectManager")
+    def call(self, path, interface, method, signature="", args=(), reply=None, failed=None, timeout=3):
+        def complete(*values):
+            if not self.closed and reply:
+                reply(*values)
+
+        def error(reason):
+            if not self.closed:
+                if failed:
+                    failed(str(reason))
+                else:
+                    self.notify(str(reason), True)
+
+        try:
+            self.bus.call_async("org.bluez", path, interface, method, signature, args,
+                                complete, error, timeout=timeout)
+        except dbus.DBusException as reason:
+            error(reason)
+
+    def snapshot_async(self, done, failed):
+        self.call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                  reply=lambda objects: done(self.snapshot(objects)), failed=failed)
+
+    def snapshot(self, objects):
         adapters, devices = [], []
-        for path, interfaces in manager.GetManagedObjects(timeout=3).items():
+        for path, interfaces in objects.items():
             adapter = interfaces.get("org.bluez.Adapter1")
             device = interfaces.get("org.bluez.Device1")
             if adapter:
@@ -304,18 +322,28 @@ class Bluetooth:
                                 "connected": bool(device.get("Connected")), "trusted": bool(device.get("Trusted"))})
         return {"adapters": adapters, "devices": sorted(devices, key=lambda item: (not item["connected"], not item["paired"], item["name"].lower()))}
 
-    def interface(self, path, name):
-        return dbus.Interface(self.bus.get_object("org.bluez", path), name)
-
-    def toggle(self, path, powered):
-        self.interface(path, "org.freedesktop.DBus.Properties").Set("org.bluez.Adapter1", "Powered", dbus.Boolean(powered), timeout=3)
+    def toggle(self, path, powered, callback):
+        self.call(path, "org.freedesktop.DBus.Properties", "Set", "ssv",
+                  ("org.bluez.Adapter1", "Powered", dbus.Boolean(powered)),
+                  lambda: callback(None), callback)
 
     def scan(self, path):
         if self.scanning:
             self.stop_scan()
-        self.interface(path, "org.bluez.Adapter1").StartDiscovery(timeout=3)
         self.scanning = path
-        self.scan_timeout = GLib.timeout_add_seconds(30, self.scan_expired)
+
+        def started():
+            if self.scanning == path:
+                self.scan_timeout = GLib.timeout_add_seconds(30, self.scan_expired)
+                self.changed()
+
+        def failed(error):
+            if self.scanning == path:
+                self.scanning = None
+            self.notify(error, True)
+            self.changed()
+
+        self.call(path, "org.bluez.Adapter1", "StartDiscovery", reply=started, failed=failed)
 
     def scan_expired(self):
         self.scan_timeout = None
@@ -327,38 +355,31 @@ class Bluetooth:
             self.scan_timeout = None
         if self.scanning:
             path, self.scanning = self.scanning, None
-            try:
-                self.interface(path, "org.bluez.Adapter1").StopDiscovery(timeout=3)
-            except dbus.DBusException:
-                pass
+            self.call(path, "org.bluez.Adapter1", "StopDiscovery", reply=self.changed)
         return False
 
     def action(self, item, action, callback):
-        def finished(*_):
-            self.changed()
+        def finished():
             if action == "Pair":
-                try:
-                    self.interface(item["path"], "org.freedesktop.DBus.Properties").Set(
-                        "org.bluez.Device1", "Trusted", dbus.Boolean(True), timeout=3)
-                except dbus.DBusException as error:
-                    callback(str(error))
-                    return
-            callback(None)
-        def failed(error):
-            callback(str(error))
-        interface = self.interface(item["adapter"] if action == "RemoveDevice" else item["path"],
-                                   "org.bluez.Adapter1" if action == "RemoveDevice" else "org.bluez.Device1")
-        method = getattr(interface, action)
-        method(*([dbus.ObjectPath(item["path"])] if action == "RemoveDevice" else []),
-               reply_handler=finished, error_handler=failed, timeout=90 if action == "Pair" else 15)
+                self.call(item["path"], "org.freedesktop.DBus.Properties", "Set", "ssv",
+                          ("org.bluez.Device1", "Trusted", dbus.Boolean(True)),
+                          lambda: callback(None), callback)
+            else:
+                callback(None)
+
+        if action == "RemoveDevice":
+            self.call(item["adapter"], "org.bluez.Adapter1", action, "o", (item["path"],),
+                      finished, callback, timeout=15)
+        else:
+            self.call(item["path"], "org.bluez.Device1", action, reply=finished,
+                      failed=callback, timeout=90 if action == "Pair" else 15)
 
     def close(self):
+        self.closed = True
         self.stop_scan()
         self.agent.Cancel()
         for match in self.matches:
             match.remove()
-        try:
-            self.manager.UnregisterAgent(self.agent.__dbus_object_path__, timeout=3)
-        except dbus.DBusException:
-            pass
         self.agent.remove_from_connection()
+        # BlueZ releases discovery and agent registration when the owner disconnects.
+        self.bus.close()

@@ -10,7 +10,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lib/blix-settings"))
@@ -727,8 +727,128 @@ HDMI-1 disconnected 2560x1440+1280+0
             self.assertEqual(core.apply_saved_display(), 0)
             self.assertEqual(command.call_count, 2)
 
+    def test_saved_extend_is_independent_of_mirror_defaults(self):
+        panel = self.display("eDP-1")
+        external = dict(self.display("HDMI-2"), preferred="2560x1440", modes={"2560x1440": ["60"]})
+        available = [panel, external]
+        saved = core.default_display(available, {"layout": "extend"})
+        with patch.dict(os.environ, BLIX_DISPLAY_LAYOUT="mirror", BLIX_PRIMARY_OUTPUT="eDP-1",
+                        BLIX_EXTERNAL_OUTPUT="HDMI-2"):
+            self.assertEqual(core.saved_display(available, saved), saved)
+
+    def test_restore_preview_and_hotplug_use_same_profile(self):
+        config = self.home / ".config/minarch"
+        config.mkdir(parents=True)
+        (config / "hardware.conf").write_text("mirror_source=eDP-1\nmirror_output=DP-2\n"
+                                              "mirror_mode=1920x1080\nmirror_rate=60\n")
+        self.command("python3", 'env | grep "^BLIX_" | sort\n')
+        self.command("blix-settings-apply", 'env | grep "^BLIX_" | sort\n')
+        env = dict(self.env, DISPLAY=":101")
+        gui = run([ROOT / "bin/blix-settings"], env=env).stdout
+        hotplug = run([ROOT / "bin/minarch-hardware-hotplug", "--once"], env=env).stdout
+        self.assertIn("BLIX_EXTERNAL_OUTPUT=DP-2", gui)
+        self.assertEqual(gui, hotplug)
+
+    def test_scaled_mirror_round_trip(self):
+        available = [self.display("DP-1"), dict(self.display("DP-2"), preferred="3840x2160",
+                                                modes={"3840x2160": ["60"]})]
+        plan = core.default_display(available, {"layout": "extend"})
+        plan["layout"] = "mirror"
+        first, second = plan["outputs"]
+        first.update(scale=1)
+        second.update(scale=2, x=0)
+        self.assertEqual(core.mirror_geometry(plan["outputs"]), "1920x1080")
+        self.assertEqual(core.saved_display(available, plan), plan)
+        second.update(x=1920)
+        self.assertIsNone(core.mirror_geometry(plan["outputs"]))
+
+
+class SettingsInteraction(unittest.TestCase):
+    def setUp(self):
+        try:
+            import ui
+        except (ImportError, ValueError) as error:
+            self.skipTest(f"GTK unavailable: {error}")
+        self.ui = ui
+
+    def test_close_drains_mute_and_nightlight_after_older_write(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        gate = Event()
+        calls = []
+        with ThreadPoolExecutor(max_workers=1) as writes:
+            window = Mock(closed=False, syncing=False, writes=writes, nightlight_timer=None,
+                          nightlight_pending=(True, 75), radio_timer=None, slider_commands={},
+                          pending_sliders={}, slider_versions={}, dialogs=[], radios={}, preview=None)
+            window.apply_nightlight.side_effect = lambda *values: calls.append(values)
+            writes.submit(lambda: (gate.wait(2), calls.append("older")))
+            self.ui.Window.defer_slider(window, "source-mute", lambda: calls.append("obsolete"))
+            self.ui.Window.defer_slider(window, "source-mute", lambda: calls.append("mute"))
+            self.ui.Window.close_window(window)
+            gate.set()
+        self.assertEqual(calls, ["older", (True, 75), "mute"])
+
+    def test_bluetooth_notifications_coalesce_and_one_query_at_a_time(self):
+        window = Mock(closed=False, page="bluetooth", radio_timer=None, refreshing=set())
+        with patch.object(self.ui.GLib, "timeout_add", return_value=1) as timer:
+            for _ in range(100):
+                self.ui.Window.radio_changed(window, "bluetooth")
+            timer.assert_called_once()
+            timer.call_args.args[1]()
+            window.refresh.assert_called_once()
+        radio = window.get_radio.return_value
+        window.demo = window.preview = None
+        window.dialogs = []
+        window.revisions = {}
+        window.refresh_bluetooth.side_effect = lambda device: self.ui.Window.refresh_bluetooth(window, device)
+        for _ in range(10):
+            self.ui.Window.refresh(window)
+        radio.snapshot_async.assert_called_once()
+        radio.snapshot_async.call_args.args[0]({"adapters": [], "devices": []})
+        window.radio_changed.assert_called_once_with("bluetooth")
+
+    def test_bluetooth_snapshot_uses_async_dbus_reply(self):
+        try:
+            import radios
+        except (ImportError, ValueError) as error:
+            self.skipTest(f"Radio bindings unavailable: {error}")
+        radio = radios.Bluetooth.__new__(radios.Bluetooth)
+        radio.bus = Mock()
+        radio.closed = False
+        radio.scanning = None
+        done, failed = Mock(), Mock()
+        radio.snapshot_async(done, failed)
+        done.assert_not_called()
+        request = radio.bus.call_async.call_args.args
+        self.assertEqual(request[3], "GetManagedObjects")
+        request[6]({"/adapter": {"org.bluez.Adapter1": {"Powered": True}}})
+        self.assertTrue(done.call_args.args[0]["adapters"][0]["powered"])
+        failed.assert_not_called()
+
 
 class InputAndPowerSettings(Sandbox):
+    def test_identical_mice_have_distinct_controls_and_saved_values(self):
+        listing = "Mouse id=7 [slave pointer]\nMouse id=9 [slave pointer]"
+        props = "  Device Product ID (1): 1, 2\n  libinput Accel Speed (2): 0.0"
+        with patch.object(core, "command", side_effect=[listing, props, props]):
+            first, second = core.input_devices()
+        self.assertNotEqual(first["key"], second["key"])
+        self.assertNotEqual(first["name"], second["name"])
+        with (patch.dict(os.environ, self.env), patch.object(core, "set_input") as apply,
+              patch.object(core, "input_devices", return_value=[first, second]) as devices):
+            settings = core.Preferences()
+            settings.update_input_device(first["legacy_key"], {"speed": 0.1})
+            core.apply_input_preferences()
+            apply.assert_not_called()
+            devices.return_value = [first]
+            core.apply_input_preferences()
+            apply.assert_called_once_with(first, {"speed": 0.1})
+            apply.reset_mock()
+            devices.return_value = [first, second]
+            settings.update_input_device(second["key"], {"speed": 0.5}, second["legacy_key"])
+            core.apply_input_preferences()
+            apply.assert_called_once_with(second, {"speed": 0.5})
+
     def test_updating_one_device_keeps_other_devices_saved(self):
         settings = self.home / "settings.json"
         first, second = core.Preferences(settings), core.Preferences(settings)

@@ -1,5 +1,6 @@
 """Runtime controls; Minarch supplies defaults, services own their device state."""
 import fcntl
+from collections import Counter
 from contextlib import closing
 import fnmatch
 import hashlib
@@ -97,9 +98,11 @@ class Preferences:
     def update(self, key, value):
         self._update(key, lambda _: value)
 
-    def update_input_device(self, device, values):
+    def update_input_device(self, device, values, legacy_key=None):
         def update(saved):
             devices = dict(saved or {})
+            if legacy_key:
+                devices.pop(legacy_key, None)
             if values is None:
                 devices.pop(device, None)
             else:
@@ -444,6 +447,18 @@ def default_display(available, display=None):
     return {"layout": "mirror" if mirrored else "extend", "outputs": plan}
 
 
+def mirror_geometry(active):
+    """Compare desktop rectangles after scaling and rotation, not panel modes."""
+    if len(active) < 2 or any(not item.get("mode") for item in active):
+        return None
+    rectangles = {(item["x"], item["y"], *mode_size(item["mode"], item["rotation"], item["scale"]))
+                  for item in active}
+    if len(rectangles) == 1:
+        _, _, width, height = rectangles.pop()
+        return f"{width}x{height}"
+    return None
+
+
 def validate_display(plan, available):
     if not isinstance(plan, dict) or plan.get("layout") not in ("mirror", "extend"):
         raise SettingsError("Choose a valid display layout.")
@@ -470,7 +485,8 @@ def validate_display(plan, available):
     if not enabled or sum(bool(item.get("primary")) for item in enabled) != 1:
         raise SettingsError("Enable at least one display and choose one enabled primary display.")
     if plan["layout"] == "mirror" and not plan.get("mirror_size") and len({item["mode"] for item in enabled}) != 1:
-        raise SettingsError("Mirrored displays must use the same resolution; refresh rates can differ.")
+        if not mirror_geometry(enabled):
+            raise SettingsError("Mirrored displays must share a scaled desktop size.")
     return plan
 
 
@@ -643,7 +659,8 @@ def native_mirror(plan, active, available, zoom):
 
 def saved_display(available, saved):
     """Keep per-connector choices; new dock connectors get advertised defaults."""
-    base = default_display(available)
+    # Seed connector defaults without requiring the hardware profile's mirror modes.
+    base = default_display(available, {"layout": "extend"})
     by_name = {item["name"]: item for item in saved.get("outputs", [])}
     if saved.get("layout") not in ("mirror", "extend"):
         raise SettingsError("The saved display layout is invalid.")
@@ -674,6 +691,8 @@ def saved_display(available, saved):
     if base["layout"] == "mirror":
         zoom = saved.get("mirror_zoom", 1)
         if saved.get("mirror_external_native") and native_mirror(base, active, available, zoom):
+            return validate_display(base, available)
+        if mirror_geometry(active) and len({item["mode"] for item in active}) > 1:
             return validate_display(base, available)
         common = set.intersection(*(set(next(output for output in available if output["name"] == item["name"])["modes"]) for item in active))
         if not common:
@@ -710,7 +729,10 @@ def _apply_saved_display(root, fresh_session):
     available = outputs()
     if not any(item["connected"] and item["modes"] for item in available):
         return 2
-    plan = saved_display(available, saved) if saved else validate_display(default_display(available), available)
+    if saved:
+        plan = saved_display(available, saved)
+    else:
+        plan = validate_display(default_display(available, defaults().get("display")), available)
     modes = {item["name"]: item["modes"] for item in available if item["connected"]}
     fingerprint = hashlib.sha256(json.dumps([plan, modes, os.environ.get("DISPLAY")],
                                            sort_keys=True).encode()).hexdigest()
@@ -788,6 +810,22 @@ def _apply_saved_display(root, fresh_session):
     return 0
 
 
+def input_identity(node, xid):
+    # Kernel event numbers and X IDs can change on every reconnect.
+    event = Path(node.strip('"')).name
+    if re.fullmatch(r"event[0-9]+", event):
+        device = Path("/sys/class/input") / event / "device"
+        for field in ("uniq", "phys"):
+            try:
+                value = (device / field).read_text().strip()
+            except OSError:
+                continue
+            if value:
+                return f"{field}:{value}"
+        return f"node:{event}"
+    return f"xid:{xid}"
+
+
 def input_devices():
     devices = []
     for line in command("xinput", "--list", "--short").splitlines():
@@ -809,10 +847,20 @@ def input_devices():
         natural = "libinput Natural Scrolling Enabled" in props and (touchpad or
             not any(word in name.lower() for word in ("trackpoint", "pointing stick", "tablet", "stylus")))
         product = props.get("Device Product ID", name)
-        devices.append({"id": match[2], "name": name, "key": f"{name}|{product}", "touchpad": touchpad,
+        legacy = f"{name}|{product}"
+        identity = input_identity(props.get("Device Node", ""), match[2])
+        devices.append({"id": match[2], "name": name, "legacy_key": legacy,
+                        "key": f"{legacy}|{identity}", "touchpad": touchpad,
                         "speed": float(props["libinput Accel Speed"].split(",")[0]),
                         "natural": props.get("libinput Natural Scrolling Enabled", "0") == "1" if natural else None,
                         "tapping": props.get("libinput Tapping Enabled") == "1" if touchpad else None})
+    models = Counter(device["legacy_key"] for device in devices)
+    identities = Counter(device["key"] for device in devices)
+    for device in devices:
+        if identities[device["key"]] > 1:
+            device["key"] += f'|xid:{device["id"]}'
+        if models[device["legacy_key"]] > 1:
+            device["name"] += f' (ID {device["id"]})'
     return devices
 
 
@@ -833,9 +881,15 @@ def apply_input_preferences():
     saved = Preferences().read().get("input_devices", {})
     if not saved:
         return
-    for device in input_devices():
-        if device["key"] in saved:
-            set_input(device, saved[device["key"]])
+    devices = input_devices()
+    models = Counter(device["legacy_key"] for device in devices)
+    for device in devices:
+        key = device["key"]
+        legacy = device["legacy_key"]
+        if key not in saved and legacy in saved and models[legacy] == 1:
+            key = legacy
+        if key in saved:
+            set_input(device, saved[key])
 
 
 MAX_DPMS_SECONDS = 65535

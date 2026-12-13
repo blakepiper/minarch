@@ -110,11 +110,12 @@ class DemoRadio:
         return self.demo.snapshot(self.kind)
 
     def toggle(self, *args):
-        self.demo.calls.append((self.kind, "toggle", *args))
+        self.demo.calls.append((self.kind, "toggle", *args[:2]))
         if self.kind == "network":
             self.demo.wifi["enabled"] = args[0]
         else:
             self.demo.bluetooth["adapters"][0]["powered"] = args[1]
+            args[2](None)
 
     def scan(self, *args):
         self.demo.calls.append((self.kind, "scan"))

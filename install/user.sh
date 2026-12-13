@@ -26,6 +26,16 @@ install_user() {
       1a82c67fe19633c4c2a471ef61468306796b46d57d13d4620b4fa8ee9447a71e
     upgrade_shipped_file "$ROOT/bin/minarch-window-zoom" "$HOME/.local/bin/minarch-window-zoom" \
       15c26144925e81f496049082645816c4d6e11294613a2fbf30f532ce10355617
+    upgrade_shipped_file "$ROOT/bin/blix-settings" "$HOME/.local/bin/blix-settings" \
+      64eabb9e027fa1006230bb53c9cd7f7cb83012400cd23c5d904dda8a7c882f09
+    upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
+      02375a3d5e85ec04e9450af452e1a7794f831794dadba9ebffcba8e6bf8daecc
+    upgrade_shipped_file "$ROOT/lib/blix-settings/ui.py" "$data_home/minarch/blix-settings/ui.py" \
+      69232b50e1f2c0080547347fb3915826bfed8649e585b4955e8b5f2aa4b1fe1c
+    upgrade_shipped_file "$ROOT/lib/blix-settings/radios.py" "$data_home/minarch/blix-settings/radios.py" \
+      65005e047384ffe74ca33ecf5c88b1a72e568ba14b4f23e710e46b0a1d3f2fca
+    upgrade_shipped_file "$ROOT/lib/blix-settings/demo.py" "$data_home/minarch/blix-settings/demo.py" \
+      45a44d135e8588164c6a54e952a160b5a1766a39dbded9cce158cac94d2b7c5e
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
       4674cd177918b0b987db02c86232c8310d36bbb456d6645a362b96ad738823d9
     upgrade_shipped_file "$ROOT/lib/blix-settings/core.py" "$data_home/minarch/blix-settings/core.py" \
