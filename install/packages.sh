@@ -1,28 +1,29 @@
 #!/usr/bin/env bash
 # Retry only transactions that pacman reports failed before installing packages.
-# Keep the caller's stdout and stdin for interactive package prompts.
+# Pacman prints the summary on stdout and the prompt on stderr. Line-buffer
+# stdout and send both through one pipe so sudo cannot reorder them. Keep
+# stdin attached to the caller for interactive prompts.
 install_official_packages() (
-  local attempt status errlog slow=false
+  local attempt status transcript slow=false
   local -a options=()
-  errlog=$(mktemp) || return 1
-  trap 'rm -f -- "$errlog"' EXIT
-  exec 3>&1
+  transcript=$(mktemp) || return 1
+  trap 'rm -f -- "$transcript"' EXIT
   for attempt in 1 2 3; do
     if (( attempt == 3 )) && "$slow"; then
       log 'Final download retry: disabling pacman low-speed timeout (Ctrl+C to cancel if stalled)'
       options=(--disable-download-timeout)
     fi
-    if sudo env LC_ALL=C pacman -Syu --needed --color never "${options[@]}" -- "$@" 2>&1 1>&3 | tee "$errlog" >&2; then
+    if sudo env LC_ALL=C stdbuf -oL pacman -Syu --needed --color never "${options[@]}" -- "$@" 2>&1 | tee "$transcript"; then
       return 0
     else
       status=${PIPESTATUS[0]}
     fi
     (( status != 0 )) || return 0
-    if (( status != 1 )) || ! grep -Eq 'failed to (commit transaction|synchronize all databases) \(failed to retrieve some files\)' "$errlog"; then
+    if (( status != 1 )) || ! grep -Eq 'failed to (commit transaction|synchronize all databases) \(failed to retrieve some files\)' "$transcript"; then
       printf 'Pacman stopped (exit %s). Check the output above for errors or an unconfirmed transaction.\n' "$status" >&2
       return "$status"
     fi
-    if grep -Fq 'Operation too slow' "$errlog"; then
+    if grep -Fq 'Operation too slow' "$transcript"; then
       slow=true
     fi
     if (( attempt == 3 )); then

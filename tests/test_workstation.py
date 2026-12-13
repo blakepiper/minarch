@@ -303,6 +303,8 @@ build_package() { echo unexpected; }
         self.command("sleep", '[[ $1 == 5 ]]\n')
         self.command("pacman", '''
 printf '%s\\n' "$*" >> "$TEST_CALLS"
+echo 'Total Installed Size: 1.03 MiB'
+printf 'Proceed with installation? [Y/n] ' >&2
 read -r answer
 [[ $answer == yes ]] || exit 9
 [[ $LC_ALL == C ]] || exit 9
@@ -339,6 +341,8 @@ install_official_packages firefox mesa
                     input="yes\n" * 3,
                     env=dict(self.env, TEST_CALLS=str(calls), TEST_CASE=case))
                 self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(result.stdout.count(
+                    "Total Installed Size: 1.03 MiB\nProceed with installation? [Y/n] "), count)
                 rows = calls.read_text().splitlines()
                 self.assertEqual(len(rows), count, rows)
                 normal = "-Syu --needed --color never -- firefox mesa"
