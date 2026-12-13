@@ -17,7 +17,20 @@ for i = 1, 9 do
 end
 oxwm.set_attach_method("bottom")
 
--- Use the status-block palette from the stock OXWM configuration.
+-- Warm charcoal bar with tan highlights.
+local bar = {
+  bg = "#1c1916",
+  muted = "#b5a38e",
+  tan = "#dbb98e",
+  cream = "#f3dfc3",
+  amber = "#e5ac70",
+  rust = "#f18f70",
+}
+oxwm.bar.set_scheme_normal(bar.muted, bar.bg, bar.bg)
+oxwm.bar.set_scheme_occupied(bar.cream, bar.bg, bar.tan)
+oxwm.bar.set_scheme_selected(bar.cream, bar.bg, bar.cream)
+oxwm.bar.set_scheme_urgent(bar.rust, bar.bg, bar.rust)
+
 local blocks = {}
 -- The X session detects the battery name once.
 local battery = os.getenv("MINARCH_BATTERY")
@@ -33,7 +46,7 @@ if battery and battery:match("^[%w_%-]+$") then
         discharging = "Bat {}% {}",
         full = "Bat {}% full",
         interval = 30,
-        color = 0x9ece6a,
+        color = bar.tan,
         underline = true,
         click = "blix-settings-apply power-menu",
       }))
@@ -45,7 +58,7 @@ table.insert(blocks, oxwm.bar.block.shell({
   command = "oxwm-volume",
   interval = 0,
   refresh_property = "_MINARCH_VOLUME",
-  color = 0xf7768e,
+  color = bar.tan,
   underline = true,
   click = {
     command = "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ {}%",
@@ -59,7 +72,7 @@ if brightness == "backlight" or brightness == "ddc" then
     command = brightness == "ddc" and "minarch-monitor-brightness" or "oxwm-brightness",
     interval = 0,
     refresh_property = "_MINARCH_BRIGHTNESS",
-    color = 0x7aa2f7,
+    color = bar.amber,
     underline = true,
     click = {
       command = brightness == "ddc" and "minarch-monitor-brightness {}"
@@ -72,14 +85,13 @@ table.insert(blocks, oxwm.bar.block.datetime({
   format = "{}",
   date_format = "%a, %b %d - %H:%M",
   interval = 60,
-  color = 0x0db9d7,
+  color = bar.cream,
   underline = true,
 }))
 oxwm.bar.set_blocks(blocks)
 
--- All OXWM bindings live in this file. OXWM reload/restart is intentionally
--- not bound to any key; edit this file and restart OXWM from a shell when
--- changing bindings.
+-- Reload this configuration with Mod+Shift+R.
+oxwm.key.bind({ mod, "Shift" }, "R", oxwm.restart())
 oxwm.key.bind({ mod }, "Space", oxwm.spawn("rofi -show drun -show-icons -display-drun Apps -terminal alacritty"))
 oxwm.key.bind({ mod }, "D", oxwm.spawn("dmenu_run"))
 oxwm.key.bind({ mod }, "F", oxwm.spawn("thunar"))

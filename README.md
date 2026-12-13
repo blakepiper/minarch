@@ -98,8 +98,9 @@ The installer and session helpers honor `XDG_CONFIG_HOME`, falling back to
 `~/.config`. X startup imports the XDG config/data/state/cache directories into
 the user service environment. Picom's launcher resolves its config there too.
 
-OXWM starts each workspace in dwindle layout with upstream gaps, borders, and
-bar styling. The bar starts hidden at login. Press **Alt+T** to toggle it on
+OXWM starts each workspace in dwindle layout. The charcoal topbar uses tan
+accents and marks the active workspace with a cream number and underline.
+The bar starts hidden at login. Press **Alt+T** to toggle it on
 all monitors. Click **Vol** for the volume slider or **Bri** for the brightness
 slider on systems with a panel backlight or an accessible DDC/CI monitor.
 Click **Bat** on a laptop to query its power-profile service and select an
@@ -114,8 +115,7 @@ DDC/CI on the monitor. The slider controls the
 first DDC/CI display and requires local access to its I²C device.
 The controls and GTK app are adapted from [Blix](https://github.com/blakepiper/blix).
 
-Edit `~/.config/oxwm/config.lua` and restart OXWM or the X session to apply
-changes. There is no reload binding.
+Edit `~/.config/oxwm/config.lua` and press **Alt+Shift+R** to reload it.
 
 Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 [config/oxwm/config.lua](config/oxwm/config.lua).
@@ -148,6 +148,7 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 | Left Alt+Shift+Minus / Equal | Zoom out/in in the focused app (uses its native zoom shortcut) |
 | Alt+N | Cycle native layouts |
 | Alt+R | Select dwindle layout |
+| Alt+Shift+R | Reload the OXWM configuration |
 | Alt+C | Select classic master/stack tiling |
 | Super+Shift+Q / Alt+Shift+Q | Quit OXWM and return to a text console |
 | Alt+Shift+S | Drag-select, save PNG, copy exact saved PNG |

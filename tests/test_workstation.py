@@ -151,7 +151,8 @@ class ConfigSafety(Sandbox):
         target = self.home / ".config/oxwm/config.lua"
         target.parent.mkdir(parents=True)
         current = (ROOT / "config/oxwm/config.lua").read_text()
-        previous_stock = "".join(line for line in current.splitlines(keepends=True)
+        before_tan = (ROOT / "tests/fixtures/oxwm-before-tan.lua").read_text()
+        previous_stock = "".join(line for line in before_tan.splitlines(keepends=True)
                                  if line.strip() not in {
                                      "oxwm.gaps.disable()",
                                      "oxwm.border.set_width(1)",
@@ -176,7 +177,7 @@ class ConfigSafety(Sandbox):
         previous = previous.replace('{ mod, "Control", "Shift" }, "equal"', '{ mod, "Shift" }, "equal"')
         custom = target.with_name("custom.lua")
         custom.write_text("-- user file\n")
-        for stock_config in (previous_stock, previous):
+        for stock_config in (before_tan, previous_stock, previous):
             target.write_text(stock_config)
             run([str(ROOT / "install.sh"), "--config-only"], env=self.env)
             self.assertEqual(target.read_text(), current)
