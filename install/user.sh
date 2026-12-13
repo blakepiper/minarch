@@ -22,6 +22,8 @@ install_user() {
       370489ab850e4b5dc813a919b4cd0fc8adad75e6cb7c66235f35ee44bb1a58e2
     upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
       e87bb52cb9d1255a935b186252251d5204ecbb170bb2fa44125a045a2eef5674
+    upgrade_shipped_file "$ROOT/config/oxwm/config.lua" "$config_home/oxwm/config.lua" \
+      04091073c97b17b15546639428c6dd4a649cd8c68c2ccdb0e5bf52e8ddaa7ea7
     upgrade_shipped_file "$ROOT/config/alacritty/alacritty.toml" "$config_home/alacritty/alacritty.toml" \
       1a82c67fe19633c4c2a471ef61468306796b46d57d13d4620b4fa8ee9447a71e
     upgrade_shipped_file "$ROOT/bin/minarch-window-zoom" "$HOME/.local/bin/minarch-window-zoom" \

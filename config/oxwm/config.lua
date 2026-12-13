@@ -137,15 +137,25 @@ oxwm.key.bind({ "Mod1" }, "Print", oxwm.spawn("minarch-notify-failure 'Screensho
 oxwm.key.bind({ mod }, "V", oxwm.spawn("minarch-notify-failure 'Clipboard history unavailable' clipboard-history"))
 oxwm.key.bind({ mod }, "L", oxwm.spawn("minarch-notify-failure 'Could not lock screen' minarch-lock"))
 oxwm.key.bind({ mod, "Shift" }, "Space", oxwm.spawn("minarch-notify-failure 'Session action failed' control-menu"))
-oxwm.key.bind({}, "XF86AudioRaiseVolume", oxwm.spawn("minarch-notify-failure 'Volume change failed' wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"))
-oxwm.key.bind({}, "XF86AudioLowerVolume", oxwm.spawn("minarch-notify-failure 'Volume change failed' wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"))
-oxwm.key.bind({}, "XF86AudioMute", oxwm.spawn("minarch-notify-failure 'Mute change failed' wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"))
+local AudioRaiseVolumeCommand = "minarch-notify-failure 'Volume change failed' wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"
+oxwm.key.bind({}, "XF86AudioRaiseVolume", oxwm.spawn(AudioRaiseVolumeCommand))
+oxwm.key.bind({}, "F3", oxwm.spawn(AudioRaiseVolumeCommand))
+local AudioLowerVolumeCommand = "minarch-notify-failure 'Volume change failed' wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+oxwm.key.bind({}, "XF86AudioLowerVolume", oxwm.spawn(AudioLowerVolumeCommand))
+oxwm.key.bind({}, "F2", oxwm.spawn(AudioLowerVolumeCommand))
+local AudioMuteCommand = "minarch-notify-failure 'Mute change failed' wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+oxwm.key.bind({}, "XF86AudioMute", oxwm.spawn(AudioMuteCommand))
+oxwm.key.bind({}, "F1", oxwm.spawn(AudioMuteCommand))
 oxwm.key.bind({}, "XF86AudioMicMute", oxwm.spawn("minarch-notify-failure 'Microphone mute change failed' wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"))
 oxwm.key.bind({}, "XF86AudioPlay", oxwm.spawn("minarch-notify-failure 'Playback control failed' playerctl play-pause"))
 oxwm.key.bind({}, "XF86AudioNext", oxwm.spawn("minarch-notify-failure 'Next track failed' playerctl next"))
 oxwm.key.bind({}, "XF86AudioPrev", oxwm.spawn("minarch-notify-failure 'Previous track failed' playerctl previous"))
-oxwm.key.bind({}, "XF86MonBrightnessUp", oxwm.spawn("minarch-notify-failure 'Brightness change failed' minarch-brightness up"))
-oxwm.key.bind({}, "XF86MonBrightnessDown", oxwm.spawn("minarch-notify-failure 'Brightness change failed' minarch-brightness down"))
+local MonBrightnessUpCommand = "minarch-notify-failure 'Brightness change failed' minarch-brightness up"
+oxwm.key.bind({}, "XF86MonBrightnessUp", oxwm.spawn(MonBrightnessUpCommand))
+oxwm.key.bind({}, "F6", oxwm.spawn(MonBrightnessUpCommand))
+local MonBrightnessDownCommand = "minarch-notify-failure 'Brightness change failed' minarch-brightness down"
+oxwm.key.bind({}, "XF86MonBrightnessDown", oxwm.spawn(MonBrightnessDownCommand))
+oxwm.key.bind({}, "F5", oxwm.spawn(MonBrightnessDownCommand))
 
 -- Core terminal/window bindings.
 oxwm.key.bind({ mod }, "Return", oxwm.spawn_terminal())

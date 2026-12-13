@@ -166,6 +166,9 @@ Alt (Mod1) is the main shortcut modifier. The bindings are defined in
 | Alt+V | dmenu text clipboard history |
 | Alt+L | Lock through the session's xss-lock service |
 | Alt+Shift+Space | Control menu |
+| F1 | Toggle speaker mute |
+| F2 / F3 | Lower / raise volume by 5% |
+| F5 / F6 | Lower / raise backlight by 5% |
 | XF86AudioRaiseVolume | `wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+` |
 | XF86AudioLowerVolume | `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-` |
 | XF86AudioMute | Toggle sink mute |
@@ -440,7 +443,9 @@ session contacts the service only to restore a previously saved power mode.
 OXWM reads battery data every 30 seconds in-process. The clock updates every
 minute.
 Blix Settings refreshes when focused, when switching pages, after edits, and
-when you press F5.
+when it receives F5. The default OXWM bindings reserve F1–F3 and F5–F6 globally.
+Remove the corresponding F-key lines in `~/.config/oxwm/config.lua` and reload
+with **Alt+Shift+R** to use those keys in apps while keeping dedicated media keys.
 
 Minarch does not enable another network manager, sshd, printing,
 automounting, portals, a graphical privilege agent, keyrings,
