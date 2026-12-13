@@ -38,8 +38,11 @@ cd ~/minarch
 
 The installer rejects root, checks Arch/x86_64 and HTTPS access, runs
 `pacman -Syu --needed`, builds pinned AUR/local packages as your user, and
-installs configuration. Package-manager prompts are expected. Fix failed
-stages and rerun as needed.
+installs configuration. On reruns, only missing packages are listed as
+explicit targets. Pacman still upgrades the full system. Review each transaction
+and confirm at the `[Y/n]` prompt to continue. Declining stops the installer.
+A warning that the local Xorg build is newer than the repository version is
+expected with the TearFree backport.
 
 Official package retrieval failures are retried up to twice, retaining Pacman's
 package cache and normal mirror configuration. If a low-speed timeout occurred,
@@ -306,7 +309,7 @@ An empty `mirror_mode` selects the display's automatic mode; an empty
 be connected. Restart `minarch-hardware-hotplug.service` with
 `systemctl --user restart minarch-hardware-hotplug.service` to load profile edits.
 Missing profiles make the helper a no-op; differing installed profiles are
-preserved under the normal installer rules. Displays default to 125% zoom.
+preserved under the normal installer rules. Displays default to 150% zoom.
 An unrotated eDP panel in an extended layout uses panel scaling when it advertises
 a mode matching the scaled desktop size and the original aspect ratio.
 A layout saved in Blix Settings takes precedence for its configured displays.
@@ -538,7 +541,7 @@ lid/suspend/resume, GPU acceleration, display/input hotplug, audio, and brightne
 | Area | Checks |
 | --- | --- |
 | Xorg | Start from a local TTY without sudo. Inspect `~/.local/share/xorg/Xorg.0.log`, `journalctl -b`, `lspci -k`, and `xrandr`. |
-| OXWM | Run `oxwm --validate ~/.config/oxwm/config.lua`; parser tests cover all 71 bindings and duplicate combinations. |
+| OXWM | Run `oxwm --validate ~/.config/oxwm/config.lua`; parser tests cover all 72 bindings and duplicate combinations. |
 | Lock/session | Inspect `journalctl --user -u minarch-lock.service` and `systemctl --user status minarch-session.target`; confirm DISPLAY and XDG_SESSION_ID in `systemctl --user show-environment`. |
 | Alacritty | Check `alacritty -v` for startup diagnostics and `fc-match 'JetBrainsMono Nerd Font'` for font selection. |
 | Firefox | Restart fully, inspect `about:policies` for errors and `about:addons` for the extensions. |

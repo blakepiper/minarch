@@ -33,6 +33,9 @@ install_system() {
   sudo udevadm control --reload
   # Input rules apply on next boot/replug; do not disrupt a live input session.
   if [[ ${REPLACE_CONFIG:-false} != true ]]; then
+    upgrade_shipped_file "$ROOT/etc/fonts/conf.d/52-minarch-fonts.conf" \
+      /etc/fonts/conf.d/52-minarch-fonts.conf \
+      8f9bd2656f4acb6453981d1a1dc4ff4462195ef4c2187cf92217db2ad8e8fb04 system
     upgrade_shipped_file "$ROOT/etc/firefox/policies/policies.json" \
       /etc/firefox/policies/policies.json \
       3fb0f78cac6f0e95e7faf679d17dd233f72382b0533bf08ee2e7382a89762dcc system

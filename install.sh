@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=install/common.sh
 source "$ROOT/install/common.sh"
@@ -25,7 +25,7 @@ STATE=${XDG_STATE_HOME:-"$HOME/.local/state"}/minarch
 mkdir -p "$STATE"
 exec 9>"$STATE/install.lock"
 flock -n 9 || die 'Another Minarch installation is running.'
-trap 'printf "ERROR: stage failed at line %s; fix the error above and rerun.\n" "$LINENO" >&2' ERR
+trap 'printf "ERROR: %s failed in %s at line %s (exit %s). Review the output above and rerun.\n" "${FUNCNAME[0]:-install}" "${BASH_SOURCE[0]}" "$LINENO" "$?" >&2' ERR
 # shellcheck source=install/user.sh
 source "$ROOT/install/user.sh"
 # shellcheck source=install/migrations.sh

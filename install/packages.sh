@@ -19,6 +19,7 @@ install_official_packages() (
     fi
     (( status != 0 )) || return 0
     if (( status != 1 )) || ! grep -Eq 'failed to (commit transaction|synchronize all databases) \(failed to retrieve some files\)' "$errlog"; then
+      printf 'Pacman stopped (exit %s). Check the output above for errors or an unconfirmed transaction.\n' "$status" >&2
       return "$status"
     fi
     if grep -Fq 'Operation too slow' "$errlog"; then
@@ -34,19 +35,29 @@ install_official_packages() (
 )
 
 install_packages() {
-  local package
-  local -a packages=() hardware manifest
-  mapfile -t manifest < <(read_manifest "$ROOT/install/packages")
-  for package in "${manifest[@]}"; do
-    # Let sysupgrade replace the local Xorg build only when Arch ships a newer version.
-    if [[ $package == xorg-server ]] && pacman -Qq xorg-server >/dev/null 2>&1; then
-      continue
-    fi
-    packages+=("$package")
-  done
-  mapfile -t hardware < <(hardware_packages)
-  log 'Official packages: full upgrade and --needed installation'
-  install_official_packages "${packages[@]}" "${hardware[@]}"
+  local package installed manifest hardware
+  local -A present=()
+  local -a missing=()
+  manifest=$(read_manifest "$ROOT/install/packages") || die 'Cannot read official package manifest'
+  hardware=$(hardware_packages) || die 'Could not detect hardware packages'
+  installed=$(pacman -Qq) || die 'Could not list installed packages'
+  while IFS= read -r package; do
+    [[ -z $package ]] || present[$package]=1
+  done <<< "$installed"
+
+  # -Syu upgrades installed packages, including local Xorg when Arch overtakes
+  # it. Target only missing packages to keep prompts visible on reruns.
+  while IFS= read -r package; do
+    [[ -n $package && ! ${present[$package]+yes} ]] || continue
+    missing+=("$package")
+    present[$package]=1
+  done <<< "$manifest"$'\n'"$hardware"
+  log 'Official packages: full system upgrade'
+  if (( ${#missing[@]} )); then
+    printf 'Missing packages: %s\n' "${missing[*]}"
+  fi
+  printf 'Review the Pacman transaction and confirm at the [Y/n] prompt to continue.\n'
+  install_official_packages "${missing[@]}"
 }
 
 # Cache build identity plus the installed version, so interrupted builds retry
@@ -160,11 +171,13 @@ install_xorg_tearfree() {
 }
 
 install_local_packages() {
-  local name recipe upstream identity entry
+  local name recipe upstream manifest entry
   local -a entries
   # Finish reading the manifest before builds run; prompts retain caller stdin.
-  mapfile -t entries < <(read_manifest "$ROOT/install/packages-aur")
+  manifest=$(read_manifest "$ROOT/install/packages-aur") || die 'Cannot read AUR package manifest'
+  mapfile -t entries <<< "$manifest"
   for entry in "${entries[@]}"; do
+    [[ -n $entry ]] || continue
     read -r name recipe upstream <<< "$entry"
     log "Reviewed AUR build: $name"
     build_package "$name" "$recipe" "$upstream"

@@ -32,6 +32,7 @@ class Sandbox(unittest.TestCase):
         self.commands.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / ".config"),
                         XDG_STATE_HOME=str(self.home / ".local/state"), XDG_RUNTIME_DIR=str(self.base),
+                        XDG_DATA_HOME=str(self.home / ".local/share"), XDG_CACHE_HOME=str(self.home / ".cache"),
                         PATH=str(self.commands) + ":" + os.environ["PATH"])
 
     def command(self, name, body):
@@ -250,6 +251,53 @@ class ConfigSafety(Sandbox):
 
 
 class OfficialPackageDownloads(Sandbox):
+    def test_full_upgrade_targets_only_missing_packages_and_keeps_stdin(self):
+        (self.base / "install").mkdir()
+        (self.base / "install/packages").write_text("xorg-server\nfirefox\nfeh\n")
+        self.command("sudo", 'exec "$@"\n')
+        self.command("pacman", """
+if [[ $1 == -Qq ]]; then
+    printf '%s' "$INSTALLED"
+    exit 0
+fi
+read -r answer
+[[ $answer == confirm ]]
+echo "transaction $*"
+""")
+        for installed, targets in [
+            ("base", "xorg-server firefox feh mesa"),
+            ("xorg-server\nfirefox", "feh mesa"),
+            ("xorg-server\nfirefox\nfeh\nmesa", ""),
+        ]:
+            with self.subTest(installed=installed):
+                result = run(["bash", "-euo", "pipefail", "-c", """
+source "$1/install/common.sh"
+source "$1/install/packages.sh"
+ROOT=$2
+hardware_packages() { echo mesa; echo mesa; }
+install_packages
+""", "test", str(ROOT), str(self.base)], input="confirm\n",
+                    env=dict(self.env, INSTALLED=installed))
+                self.assertIn(("transaction -Syu --needed --color never -- " + targets).strip(),
+                              result.stdout.splitlines())
+
+    def test_unreadable_manifests_stop_before_package_changes(self):
+        for stage in ("install_packages", "install_local_packages"):
+            with self.subTest(stage=stage):
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", """
+source "$1/install/common.sh"
+source "$1/install/packages.sh"
+ROOT=$2
+hardware_packages() { :; }
+pacman() { echo base; }
+install_official_packages() { echo unexpected; }
+build_package() { echo unexpected; }
+"$3"
+""", "test", str(ROOT), str(self.base), stage], text=True, capture_output=True, env=self.env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Cannot read", result.stderr)
+                self.assertNotIn("unexpected", result.stdout)
+
     def test_retry_only_retrieval_failures_and_preserve_prompts(self):
         self.command("sudo", 'exec "$@"\n')
         self.command("sleep", '[[ $1 == 5 ]]\n')
