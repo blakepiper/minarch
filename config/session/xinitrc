@@ -24,6 +24,7 @@ for battery in /sys/class/power_supply/*; do
     break
   fi
 done
+[[ ! -r "$HOME/.Xresources" ]] || xrdb -merge "$HOME/.Xresources"
 xset r rate 200 50
 # Set the mirrored monitor before OXWM sees Xinerama geometry. Reapply the
 # external keyboard map after Xorg has created both keyboard interfaces.

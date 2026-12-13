@@ -215,6 +215,15 @@ class ConfigSafety(Sandbox):
         self.env["XDG_DATA_HOME"] = str(data_home)
         run([str(ROOT / "install.sh"), "--config-only"], env=self.env)
         run([str(ROOT / "install.sh"), "--config-only"], env=self.env)
+        theme = "retrosmart-xcursor-win-ish-classic"
+        icons = data_home / "icons"
+        self.assertIn(f"Inherits={theme}", (icons / "default/index.theme").read_text())
+        resources = (self.home / ".Xresources").read_text().splitlines()
+        self.assertIn(f"Xcursor.theme: {theme}", resources)
+        self.assertIn("Xcursor.size: 32", resources)
+        cursors = icons / theme / "cursors"
+        self.assertEqual((cursors / "left_ptr").read_bytes()[:4], b"Xcur")
+        self.assertTrue(all(path.is_file() for path in cursors.iterdir()))
         self.assertTrue((self.home / ".xinitrc").is_file())
         self.assertEqual((self.home / ".config/gtk-3.0/settings.ini").read_bytes(),
                          (ROOT / "config/gtk-3.0/settings.ini").read_bytes())

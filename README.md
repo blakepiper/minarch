@@ -81,6 +81,12 @@ session, run `systemctl --user start minarch-picom.service`. Its default
 profile uses fully opaque windows with shadows, fading, blur, and rounded
 corners disabled.
 
+Minarch ships the 32-pixel Retrosmart Classic (Win-ish) cursor from
+[Retrosmart v2.0.3](https://github.com/useless-anvil/retrosmart-cursor/tree/v2.0.3)
+([GPLv3](config/icons/retrosmart-xcursor-win-ish-classic/LICENSE)).
+Session startup merges `~/.Xresources` into X. If you already have that file,
+copy the [cursor settings](config/session/Xresources) into it and restart X.
+
 The installer backports Xorg's TearFree support for Arch's Xorg 21.1.26-1.
 The modesetting driver enables it on primary screens using glamor, including
 outputs connected after login. Xorg still selects its display driver normally.

@@ -55,6 +55,8 @@ install_user() {
     upgrade_shipped_file "$ROOT/bin/minarch-hardware-hotplug" "$HOME/.local/bin/minarch-hardware-hotplug" \
       3fe854e6c88836609f494bcc8d86e44125b79ec398ed19ec444cd5bd641823a5
     upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
+      f31097aa6437ba345c468608c78454db5f27bc524b7e2a677a8f1363616f8a3f
+    upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
       b7065b3496a77143025bdbe980b03df09345042d0a735cc8e298776ed0308e7c
     upgrade_shipped_file "$ROOT/config/session/xinitrc" "$HOME/.xinitrc" \
       0d84ea0f8ccbe74445565562e9dcc2aaa0570f39b3ef575c6e825db81ecaec62
@@ -74,6 +76,10 @@ install_user() {
   install_config "$ROOT/config/fastfetch/config.jsonc" "$config_home/fastfetch/config.jsonc"
   install_config "$ROOT/config/gtk-3.0/settings.ini" "$config_home/gtk-3.0/settings.ini"
   install_config "$ROOT/config/mimeapps.list" "$config_home/mimeapps.list"
+  local cursor_theme=retrosmart-xcursor-win-ish-classic
+  install_config "$ROOT/config/icons/$cursor_theme" "$data_home/icons/$cursor_theme"
+  install_config "$ROOT/config/icons/default/index.theme" "$data_home/icons/default/index.theme"
+  install_config "$ROOT/config/session/Xresources" "$HOME/.Xresources"
   install_config "$ROOT/config/session/xinitrc" "$HOME/.xinitrc"
   install_config "$ROOT/config/bash/bashrc" "$HOME/.bashrc"
   install_config "$ROOT/config/bash/bash_profile" "$HOME/.bash_profile"
