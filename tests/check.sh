@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
+# Run with the desktop packages, shellcheck and xorg-server-xvfb installed.
 set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-command -v shellcheck >/dev/null || { echo 'Install shellcheck to run repository checks.' >&2; exit 1; }
-command -v python3 >/dev/null || { echo 'Install Python 3 to run repository checks.' >&2; exit 1; }
-mapfile -t scripts < <(find install bin lib tests -type f \( -name '*.sh' -o -path 'bin/*' -o -path 'lib/clipmenu-text-probe/xsel' \) -print)
-scripts+=(install.sh config/session/xinitrc config/bash/bashrc config/bash/bash_profile)
-scripts+=(config/bash/terminal.bashrc)
-scripts+=(etc/systemd/system-sleep/minarch-unlock)
-scripts+=(config/minarch/hardware.conf)
-for script in "${scripts[@]}"; do bash -n "$script"; done
-shellcheck -x "${scripts[@]}"
-bash -n config/xorg-server/PKGBUILD
-# makepkg supplies these metadata/environment variables by contract.
-shellcheck -s bash -e SC2034,SC2154 config/xorg-server/PKGBUILD
-# Optional unittest selectors (for example ConfigSafety) narrow the test run.
-python3 tests/test_workstation.py "$@"
-if command -v oxwm >/dev/null; then
-  oxwm --validate "$PWD/config/oxwm/config.lua"
-else
-  echo 'SKIP: oxwm --validate (build/install the pinned OXWM first)'
-fi
+cd "$(dirname "$0")/.."
+shellcheck install.sh config/xinitrc tests/check.sh
+mapfile -t packages < <(grep -Ev '^(#|$)' packages)
+pacman -Si "${packages[@]}" >/dev/null
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+export HOME="$work" XDG_CONFIG_HOME="$work/.config"
+./install.sh --config-only
+echo '# test' >> "$HOME/.xinitrc"
+./install.sh --config-only
+grep -q '^# test' "$HOME/.xinitrc"
+./install.sh --config-only --replace-config
+cmp config/xinitrc "$HOME/.xinitrc"
+grep -q '^# test' "$HOME"/.xinitrc.backup-*
+timeout 3 i3status -c config/i3status/config >"$work/status" || [[ $? == 124 ]]
+grep -q '"tztime"' "$work/status"
+timeout 15 xvfb-run -a dbus-run-session -- bash -ec '
+    i3 -c "$HOME/.config/i3/config" &
+    wm=$!
+    until i3-msg -t get_bar_config 2>/dev/null | grep "bar-0"; do sleep 0.1; done
+    xdotool key alt+s
+    xdotool search --sync --onlyvisible --name "^Settings$" getwindowname
+    xdotool key Escape
+    i3-msg exit
+    wait "$wm"
+'

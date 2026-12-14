@@ -1,0 +1,54 @@
+# Session
+extra/xorg-server
+xorg-xinit
+xorg-xauth
+xorg-xset
+xorg-xrandr
+xorg-xrdb
+xorg-xinput
+xf86-input-libinput
+greetd
+greetd-tuigreet
+i3-wm
+autotiling-rs
+i3status
+i3lock
+xss-lock
+jq
+dmenu
+dunst
+clipmenu
+maim
+xclip
+xdotool
+brightnessctl
+playerctl
+# Settings
+gtk3
+python-gobject
+arandr
+pavucontrol
+networkmanager
+bluez
+blueman
+lxappearance
+feh
+polkit
+# Sound
+pipewire
+pipewire-audio
+pipewire-alsa
+pipewire-pulse
+wireplumber
+sof-firmware
+alsa-ucm-conf
+# Applications
+alacritty
+bash-completion
+firefox
+thunar
+xdg-utils
+ttf-dejavu
+noto-fonts
+noto-fonts-emoji
+less

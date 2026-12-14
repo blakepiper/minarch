@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+export PATH="$HOME/.local/bin:$PATH"
+export XDG_CURRENT_DESKTOP=i3 XDG_SESSION_TYPE=x11 MOZ_USE_XINPUT2=1
+export CM_SELECTIONS=clipboard CM_MAX_CLIPS=100 CM_LAUNCHER=dmenu
+for hook in /etc/X11/xinit/xinitrc.d/?*.sh; do
+    # shellcheck disable=SC1090
+    [[ ! -x $hook ]] || source "$hook"
+done
+[[ ! -r ~/.Xresources ]] || xrdb -merge ~/.Xresources
+[[ ! -x ~/.screenlayout/default.sh ]] || "$HOME/.screenlayout/default.sh"
+[[ ! -x ~/.fehbg ]] || "$HOME/.fehbg"
+xset s off
+xset -dpms
+
+# Require the locker to register its sleep inhibitor before starting i3.
+session=${XDG_SESSION_ID:-$(loginctl show-session self -p Id --value)}
+[[ -n $session ]] || exit 1
+xss-lock --session "$session" --transfer-sleep-lock -- i3lock --nofork -c 15171a &
+locker=$!
+for ((n=0; n<50; n++)); do
+    kill -0 "$locker" 2>/dev/null || break
+    if busctl --timeout=2 --json=short call org.freedesktop.login1 /org/freedesktop/login1 \
+        org.freedesktop.login1.Manager ListInhibitors |
+        jq -e --argjson pid "$locker" '.data[0][] | select(.[5] == $pid and .[3] == "delay" and (.[0] | split(":") | index("sleep")))' >/dev/null; then
+        clipmenud &
+        exec i3
+    fi
+    sleep 0.1
+done
+echo 'Suspend locking unavailable. Check xss-lock and logind.' >&2
+exit 1

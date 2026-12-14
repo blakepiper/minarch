@@ -1,9 +1,0 @@
-[Unit]
-Description=Picom compositor for the Minarch X11 session
-PartOf=minarch-session.target
-After=minarch-lock.service
-
-[Service]
-Type=exec
-ExecStart=%h/.local/bin/minarch-picom
-Restart=no
