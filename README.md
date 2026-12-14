@@ -1,8 +1,8 @@
 # Minarch
 
 An install script for a small Arch Linux desktop. It uses stock Xorg, i3,
-i3bar and i3status. There is no compositor, package build step or extra
-repository. Bash and Alacritty use their normal startup files.
+i3bar, i3status and Picom. All packages come from the official Arch
+repositories. Bash and Alacritty use their normal startup files.
 The installer includes Fastfetch and Gammastep. Run `fastfetch` for system
 information or start `gammastep` with your preferred location settings.
 
@@ -31,6 +31,10 @@ path and under `~/.config` otherwise. The installer stops if a target file
 is a directory. Neither mode removes files from previous desktops.
 
 ## Desktop
+
+`~/.xinitrc` starts Picom once per X session with GLX and VSync to reduce
+screen tearing. It passes `--config /dev/null` to skip existing Picom
+profiles and effects. Restarting i3 leaves the compositor running.
 
 JetBrainsMono Nerd Font is the default for i3, the bar, dmenu, clipboard
 history, GTK 3 and GTK 4. Per-user Fontconfig rules also select it for

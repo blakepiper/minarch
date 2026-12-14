@@ -9,6 +9,7 @@ xf86-input-libinput
 greetd
 greetd-tuigreet
 i3-wm
+picom
 autotiling-rs
 i3status
 i3lock

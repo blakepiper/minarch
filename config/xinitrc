@@ -22,6 +22,8 @@ for ((n=0; n<50; n++)); do
     if busctl --timeout=2 --json=short call org.freedesktop.login1 /org/freedesktop/login1 \
         org.freedesktop.login1.Manager ListInhibitors |
         jq -e --argjson pid "$locker" '.data[0][] | select(.[5] == $pid and .[3] == "delay" and (.[0] | split(":") | index("sleep")))' >/dev/null; then
+        # Use only VSync, independent of any existing Picom effects profile.
+        picom --config /dev/null --backend glx --vsync &
         clipmenud &
         "$HOME/.local/bin/restore-panel" &
         exec i3
