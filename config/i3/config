@@ -27,8 +27,10 @@ bindsym $mod+Tab workspace back_and_forth
 bindsym $mod+h split h
 bindsym $mod+j split v
 bindsym $mod+e layout toggle split
-bindsym $mod+minus resize shrink width 5 ppt
-bindsym $mod+equal resize grow width 5 ppt
+bindsym $mod+minus resize shrink width 10 px or 5 ppt
+bindsym $mod+equal resize grow width 10 px or 5 ppt
+bindsym --release $mod+Shift+minus exec --no-startup-id xdotool key --clearmodifiers ctrl+minus
+bindsym --release $mod+Shift+equal exec --no-startup-id xdotool key --clearmodifiers ctrl+equal
 bindsym $mod+Left focus left
 bindsym $mod+Shift+Left move left
 bindsym $mod+Control+Left focus output left
