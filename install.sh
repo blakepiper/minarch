@@ -76,5 +76,6 @@ done
 put config/i3/config "$config_home/i3/config" 644
 put config/i3status/config "$config_home/i3status/config" 644
 put bin/settings "$HOME/.local/bin/settings" 755
+put bin/session-menu "$HOME/.local/bin/session-menu" 755
 if command -v i3 >/dev/null; then i3 -C -c "$config_home/i3/config"; fi
 put config/xinitrc "$HOME/.xinitrc" 755

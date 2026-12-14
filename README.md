@@ -49,8 +49,9 @@ Mod is **Alt**. Edit `i3/config` in your configuration directory and press Alt+S
 | --- | --- |
 | Alt+Enter, Space, B, F | Terminal, launcher, browser, files |
 | Alt+S | Settings |
+| Alt+Shift+Space | Session menu |
 | Alt+L | Lock |
-| Alt+Q / Alt+Shift+Q | Close window / confirm logout |
+| Alt+Q / Alt+Shift+Q | Close window / log out immediately to the TTY |
 | Alt+arrows / add Shift | Focus / move a window |
 | Alt+Ctrl+arrows / add Shift | Focus an output / move a window there |
 | Alt+1–9 / add Shift | Switch workspace / send a window |

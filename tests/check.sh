@@ -2,7 +2,7 @@
 # Run with the desktop packages, shellcheck and xorg-server-xvfb installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-shellcheck install.sh config/xinitrc tests/check.sh
+shellcheck bin/session-menu install.sh config/xinitrc tests/check.sh
 mapfile -t packages < <(grep -Ev '^(#|$)' packages)
 pacman -Si "${packages[@]}" >/dev/null
 work=$(mktemp -d)
@@ -60,9 +60,12 @@ timeout 15 xvfb-run -a dbus-run-session -- bash -ec '
     xdotool key alt+s
     xdotool search --sync --onlyvisible --name "^Settings$" getwindowname
     xdotool key Escape
+    xdotool key alt+shift+space
+    xdotool search --sync --onlyvisible --class "^dmenu$"
+    xdotool key Escape
     helper=$(cat "$XDG_RUNTIME_DIR/helper.pid")
     kill "$helper"
     flock -w 3 "$XDG_RUNTIME_DIR/autotiling-$DISPLAY.lock" true
-    kill -TERM "$wm"
-    wait "$wm" || [[ $? == 143 ]]
+    xdotool key alt+shift+q
+    wait "$wm"
 '

@@ -11,6 +11,7 @@ exec_always --no-startup-id flock -n "$XDG_RUNTIME_DIR/autotiling-$DISPLAY.lock"
 
 bindsym $mod+Return exec alacritty
 bindsym $mod+space exec dmenu_run -fn "JetBrainsMono Nerd Font:size=10"
+bindsym $mod+Shift+space exec --no-startup-id ~/.local/bin/session-menu
 bindsym $mod+d exec dmenu_run -fn "JetBrainsMono Nerd Font:size=10"
 bindsym $mod+b exec firefox
 bindsym $mod+f exec thunar
@@ -18,7 +19,7 @@ bindsym $mod+s exec --no-startup-id ~/.local/bin/settings
 bindsym $mod+v exec --no-startup-id clipmenu -fn "JetBrainsMono Nerd Font:size=10"
 bindsym $mod+l exec --no-startup-id loginctl lock-session
 bindsym $mod+q kill
-bindsym $mod+Shift+q exec i3-nagbar -t warning -m 'Log out?' -b 'Log out' 'i3-msg exit'
+bindsym $mod+Shift+q exit
 bindsym $mod+Shift+r restart
 bindsym $mod+Shift+f fullscreen toggle
 bindsym $mod+p floating toggle
