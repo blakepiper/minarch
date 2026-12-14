@@ -44,6 +44,7 @@ if ! "$config_only"; then
     sudo pacman -Syu --needed "${packages[@]}"
     put config/30-touchpad.conf /etc/X11/xorg.conf.d/30-touchpad.conf 644 "$replace" system
     put config/90-usb-mouse.conf /etc/X11/xorg.conf.d/90-usb-mouse.conf 644 "$replace" system
+    put config/60-power-key.conf /etc/systemd/logind.conf.d/60-power-key.conf 644 "$replace" system
     overwrite=$replace
     if grep -Fq '/etc/greetd/config.toml [unmodified]' <<< "$(LC_ALL=C pacman -Qii greetd)"; then
         overwrite=true
@@ -77,5 +78,6 @@ put config/i3/config "$config_home/i3/config" 644
 put config/i3status/config "$config_home/i3status/config" 644
 put bin/settings "$HOME/.local/bin/settings" 755
 put bin/session-menu "$HOME/.local/bin/session-menu" 755
+put bin/restore-panel "$HOME/.local/bin/restore-panel" 755
 if command -v i3 >/dev/null; then i3 -C -c "$config_home/i3/config"; fi
 put config/xinitrc "$HOME/.xinitrc" 755

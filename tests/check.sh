@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 shellcheck bin/session-menu install.sh config/xinitrc tests/check.sh
+python3 tests/panel.py
 mapfile -t packages < <(grep -Ev '^(#|$)' packages)
 pacman -Si "${packages[@]}" >/dev/null
 work=$(mktemp -d)

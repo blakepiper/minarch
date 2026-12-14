@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Drop stale dock outputs on unplug and recover the laptop panel on wake."""
+import re
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib
+
+
+def panel_command(outputs):
+    panel = None
+    stale = []
+    for line in outputs.splitlines():
+        match = re.match(r"^(\S+) (disconnected|connected)\b", line)
+        if not match:
+            continue
+        name, state = match.groups()
+        if state == "connected":
+            if not name.startswith("eDP") or panel:
+                return None
+            panel = name
+        elif re.search(r"\d+x\d+[+-]\d+[+-]\d+", line):
+            stale.extend(["--output", name, "--off"])
+    if panel:
+        return ["xrandr", *stale, "--output", panel, "--preferred", "--primary", "--pos", "0x0"]
+
+
+def restore(wake=False):
+    try:
+        cmd = panel_command(subprocess.check_output(["xrandr", "--query"], text=True, timeout=5))
+        if not cmd:
+            return
+        subprocess.run(cmd, check=True, timeout=5)
+        if wake:
+            # The X server can still report an active panel after a failed
+            # Intel modeset. Only cycle panel power on that specific error.
+            result = subprocess.run(
+                ["journalctl", "-k", "-b", "--since=-15s", "--no-pager", "-q",
+                 "-g", "i915.*Restoring old state failed"],
+                capture_output=True, text=True, timeout=4)
+            if result.returncode == 0 and result.stdout.strip():
+                print("Intel display restore failed, cycling panel power", file=sys.stderr)
+                try:
+                    subprocess.run(["xset", "dpms", "force", "off"], timeout=3)
+                finally:
+                    try:
+                        subprocess.run(["xset", "dpms", "force", "on"], check=True, timeout=3)
+                    finally:
+                        subprocess.run(["xset", "-dpms"], timeout=3)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(exc, file=sys.stderr)
+
+
+def sleep_changed(bus, sender, path, interface, signal, args):
+    if args.unpack()[0]:
+        restore()
+    else:
+        GLib.timeout_add(800, restore, True)
+
+
+if __name__ == "__main__":
+    display = Gdk.Display.get_default()
+    if not display:
+        sys.exit("No X display")
+    display.connect("monitor-removed", lambda *_: GLib.timeout_add(300, restore))
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    bus.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager",
+                         "PrepareForSleep", "/org/freedesktop/login1", None,
+                         Gio.DBusSignalFlags.NONE, sleep_changed)
+    GLib.MainLoop().run()

@@ -15,7 +15,7 @@ xset -dpms
 # Require the locker to register its sleep inhibitor before starting i3.
 session=${XDG_SESSION_ID:-$(loginctl show-session self -p Id --value)}
 [[ -n $session ]] || exit 1
-xss-lock --session "$session" --transfer-sleep-lock -- i3lock --nofork -c 15171a &
+xss-lock --session "$session" --transfer-sleep-lock -- i3lock --nofork -e -c 285577 &
 locker=$!
 for ((n=0; n<50; n++)); do
     kill -0 "$locker" 2>/dev/null || break
@@ -23,6 +23,7 @@ for ((n=0; n<50; n++)); do
         org.freedesktop.login1.Manager ListInhibitors |
         jq -e --argjson pid "$locker" '.data[0][] | select(.[5] == $pid and .[3] == "delay" and (.[0] | split(":") | index("sleep")))' >/dev/null; then
         clipmenud &
+        "$HOME/.local/bin/restore-panel" &
         exec i3
     fi
     sleep 0.1

@@ -70,6 +70,11 @@ Use Settings to select a wallpaper. USB mice use natural scrolling by default.
 Use the Power profile menu to switch between the modes supported by your hardware.
 Touchpad tapping and natural scrolling stay enabled and idle blanking stays off.
 The session uses xss-lock with i3lock for explicit locks and suspend.
+Closing the lid while undocked or tapping the power button suspends the laptop.
+On wake, type your password and press Enter on the blue lock screen.
+After undocking, the internal panel returns to its preferred resolution.
+If Intel display restoration fails on wake, the session tries to cycle panel
+power when only the internal screen is connected.
 
 ## Maintenance
 
