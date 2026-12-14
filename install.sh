@@ -11,11 +11,17 @@ for arg in "$@"; do
     esac
 done
 (( EUID != 0 )) || { echo 'Run as your desktop user.' >&2; exit 1; }
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+[[ $config_home == /* ]] || config_home=$HOME/.config
 backup=$(date +%Y%m%d-%H%M%S)-$$
 put() {
     local src=$1 dest=$2 mode=$3 overwrite=${4:-$replace}
     local -a run=()
-    if [[ $dest == /etc/* ]]; then run=(sudo); fi
+    if [[ ${5:-} == system ]]; then run=(sudo); fi
+    if [[ -d $dest ]]; then
+        echo "Expected a file, found a directory: $dest" >&2
+        return 1
+    fi
     if [[ -e $dest || -L $dest ]]; then
         if cmp -s "$src" "$dest" && [[ $mode != 755 || -x $dest ]]; then return; fi
         if ! "$overwrite"; then
@@ -24,7 +30,7 @@ put() {
         fi
         "${run[@]}" cp -a -- "$dest" "$dest.backup-$backup"
     fi
-    "${run[@]}" install -Dm"$mode" -- "$src" "$dest"
+    "${run[@]}" install -DTm"$mode" -- "$src" "$dest"
 }
 
 if ! "$config_only"; then
@@ -36,17 +42,17 @@ if ! "$config_only"; then
     mapfile -t packages < <(grep -Ev '^(#|$)' packages)
     # Explicitly select the repository X server even over a newer local build.
     sudo pacman -Syu --needed "${packages[@]}"
-    put config/30-touchpad.conf /etc/X11/xorg.conf.d/30-touchpad.conf 644
+    put config/30-touchpad.conf /etc/X11/xorg.conf.d/30-touchpad.conf 644 "$replace" system
     overwrite=$replace
     if grep -Fq '/etc/greetd/config.toml [unmodified]' <<< "$(LC_ALL=C pacman -Qii greetd)"; then
         overwrite=true
     fi
-    put config/greetd.toml /etc/greetd/config.toml 644 "$overwrite"
+    put config/greetd.toml /etc/greetd/config.toml 644 "$overwrite" system
     sudo systemctl enable greetd NetworkManager bluetooth
     systemctl --user enable pipewire.socket pipewire-pulse.socket wireplumber.service
 fi
-put config/i3/config "$HOME/.config/i3/config" 644
-put config/i3status/config "$HOME/.config/i3status/config" 644
+put config/i3/config "$config_home/i3/config" 644
+put config/i3status/config "$config_home/i3status/config" 644
 put bin/settings "$HOME/.local/bin/settings" 755
-if command -v i3 >/dev/null; then i3 -C -c "$HOME/.config/i3/config"; fi
+if command -v i3 >/dev/null; then i3 -C -c "$config_home/i3/config"; fi
 put config/xinitrc "$HOME/.xinitrc" 755

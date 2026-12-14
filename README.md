@@ -24,14 +24,16 @@ existing configurations by default. Read any notices about skipped files,
 especially greetd and `~/.xinitrc`. Use `--replace-config` to back up
 and replace differing target files. Backups sit beside the originals.
 Use `--config-only` to copy user files without installing packages or
-changing system services. Neither mode removes files from previous desktops.
+changing system services. The i3 and i3status files go under `$XDG_CONFIG_HOME` when it is an absolute
+path and under `~/.config` otherwise. The installer stops if a target file
+is a directory. Neither mode removes files from previous desktops.
 
 ## Desktop
 
 New windows split the focused tile along its longer dimension using
 `autotiling-rs` from Arch extra. Existing windows keep their positions.
 
-Mod is **Alt**. Edit `~/.config/i3/config` and press Alt+Shift+R to restart i3.
+Mod is **Alt**. Edit `i3/config` in your configuration directory and press Alt+Shift+R to restart i3.
 
 | Keys | Action |
 | --- | --- |

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Small X11 settings window. Device changes apply to this session."""
+import os
 import subprocess
 from pathlib import Path
 
@@ -8,7 +9,9 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk
 
-home = Path.home()
+config_home = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+if not config_home.is_absolute():
+    config_home = Path.home() / ".config"
 window = Gtk.Window(title="Settings")
 window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
 window.set_resizable(False)
@@ -52,7 +55,7 @@ def button(label, action, col, row):
 for index, (label, cmd) in enumerate([
     ("Displays", ["arandr"]), ("Sound", ["pavucontrol"]),
     ("Network", ["alacritty", "-e", "nmtui"]), ("Bluetooth", ["blueman-manager"]),
-    ("Appearance", ["lxappearance"]), ("Shortcuts", ["alacritty", "-e", "less", str(home / ".config/i3/config")]),
+    ("Appearance", ["lxappearance"]), ("Shortcuts", ["alacritty", "-e", "less", str(config_home / "i3/config")]),
 ]):
     button(label, lambda command=cmd: launch(*command), index % 2, index // 2)
 
