@@ -22,13 +22,23 @@ grep -Fq "directory: $HOME/.xinitrc" "$work/error"
 rmdir "$HOME/.xinitrc"
 mv "$HOME/.config" "$HOME/default-config"
 export XDG_CONFIG_HOME="$work/custom"
+gtk="$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+mkdir -p "$(dirname "$gtk")"
+printf '[Settings]\ngtk-theme-name=Adwaita\n' > "$gtk"
 ./install.sh --config-only
 cmp config/i3/config "$XDG_CONFIG_HOME/i3/config"
 cmp config/i3status/config "$XDG_CONFIG_HOME/i3status/config"
+for family in sans-serif serif monospace; do
+    [[ $(fc-match -f '%{family[0]}' "$family") == 'JetBrainsMono Nerd Font' ]]
+done
+grep -qx 'gtk-font-name=JetBrainsMono Nerd Font 11' "$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
+[[ $(wc -l < "$gtk") == 2 ]]
 echo '# test' >> "$HOME/.xinitrc"
 ./install.sh --config-only
 grep -q '^# test' "$HOME/.xinitrc"
 ./install.sh --config-only --replace-config
+grep -qx 'gtk-theme-name=Adwaita' "$gtk"
+grep -qx 'gtk-font-name=JetBrainsMono Nerd Font 11' "$gtk"
 cmp config/xinitrc "$HOME/.xinitrc"
 grep -q '^# test' "$HOME"/.xinitrc.backup-*
 timeout 3 i3status -c config/i3status/config >"$work/status" || [[ $? == 124 ]]

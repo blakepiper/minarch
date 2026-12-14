@@ -46,8 +46,11 @@ alsa-ucm-conf
 alacritty
 bash-completion
 firefox
+fastfetch
+gammastep
 thunar
 xdg-utils
+ttf-jetbrains-mono-nerd
 ttf-dejavu
 noto-fonts
 noto-fonts-emoji

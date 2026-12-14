@@ -51,6 +51,27 @@ if ! "$config_only"; then
     sudo systemctl enable greetd NetworkManager bluetooth
     systemctl --user enable pipewire.socket pipewire-pulse.socket wireplumber.service
 fi
+put config/52-minarch-fonts.conf "$config_home/fontconfig/conf.d/52-minarch-fonts.conf" 644
+# Merge just the GTK font so theme and cursor preferences survive replacement.
+gtk_tmp=$(mktemp)
+trap 'rm -f -- "$gtk_tmp"' EXIT
+font='gtk-font-name=JetBrainsMono Nerd Font 11'
+for version in 3 4; do
+    settings="$config_home/gtk-$version.0/settings.ini"
+    if [[ -f $settings ]]; then
+        if grep -Eq '^[[:space:]]*gtk-font-name[[:space:]]*=' "$settings"; then
+            sed -E "s/^[[:space:]]*gtk-font-name[[:space:]]*=.*/$font/" "$settings" > "$gtk_tmp"
+        elif grep -qxF '[Settings]' "$settings"; then
+            sed "/^\\[Settings\\]$/a $font" "$settings" > "$gtk_tmp"
+        else
+            cat "$settings" > "$gtk_tmp"
+            printf '\n[Settings]\n%s\n' "$font" >> "$gtk_tmp"
+        fi
+    else
+        printf '[Settings]\n%s\n' "$font" > "$gtk_tmp"
+    fi
+    put "$gtk_tmp" "$settings" 644
+done
 put config/i3/config "$config_home/i3/config" 644
 put config/i3status/config "$config_home/i3status/config" 644
 put bin/settings "$HOME/.local/bin/settings" 755

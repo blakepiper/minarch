@@ -3,6 +3,8 @@
 An install script for a small Arch Linux desktop. It uses stock Xorg, i3,
 i3bar and i3status. There is no compositor, package build step or extra
 repository. Bash and Alacritty use their normal startup files.
+The installer includes Fastfetch and Gammastep. Run `fastfetch` for system
+information or start `gammastep` with your preferred location settings.
 
 ## Install
 
@@ -29,6 +31,14 @@ path and under `~/.config` otherwise. The installer stops if a target file
 is a directory. Neither mode removes files from previous desktops.
 
 ## Desktop
+
+JetBrainsMono Nerd Font is the default for i3, the bar, dmenu, clipboard
+history, GTK 3 and GTK 4. Per-user Fontconfig rules also select it for
+generic sans-serif, serif and monospace text, including Alacritty and Dunst.
+Applications with explicit font choices may override these defaults.
+To update existing i3 and GTK files, use `./install.sh --replace-config`.
+The installer preserves other GTK settings. Reload i3 and reopen applications
+to pick up font changes.
 
 New windows split the focused tile along its longer dimension using
 `autotiling-rs` from Arch extra. Existing windows keep their positions.
