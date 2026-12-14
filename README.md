@@ -17,7 +17,7 @@ with sudo access. Run from the checkout as that user.
 
 Review the pacman transaction. The script upgrades the system, installs the
 packages listed in `packages` and enables greetd, NetworkManager, Bluetooth
-and PipeWire audio. Use NetworkManager as your network manager. A different
+and power-profiles-daemon alongside PipeWire audio. Use NetworkManager as your network manager. A different
 enabled display manager must be disabled before installing. Reboot and sign
 in through tuigreet. You can also use `startx` from a local console.
 
@@ -66,8 +66,8 @@ keys for brightness and audio. Settings opens the installed display, sound,
 network, Bluetooth and appearance tools. Save an ARandR layout as
 `~/.screenlayout/default.sh` and make it executable to apply it at login.
 Use Settings to select a wallpaper. USB mice use natural scrolling by default.
-Touchpad and idle display switches
-apply to the current session. Turning off an idle display does not lock it.
+Use the Power profile menu to switch between the modes supported by your hardware.
+Touchpad tapping and natural scrolling stay enabled and idle blanking stays off.
 The session uses xss-lock with i3lock for explicit locks and suspend.
 
 ## Maintenance

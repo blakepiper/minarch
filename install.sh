@@ -49,7 +49,7 @@ if ! "$config_only"; then
         overwrite=true
     fi
     put config/greetd.toml /etc/greetd/config.toml 644 "$overwrite" system
-    sudo systemctl enable greetd NetworkManager bluetooth
+    sudo systemctl enable greetd NetworkManager bluetooth power-profiles-daemon
     systemctl --user enable pipewire.socket pipewire-pulse.socket wireplumber.service
 fi
 put config/52-minarch-fonts.conf "$config_home/fontconfig/conf.d/52-minarch-fonts.conf" 644

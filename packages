@@ -5,7 +5,6 @@ xorg-xauth
 xorg-xset
 xorg-xrandr
 xorg-xrdb
-xorg-xinput
 xf86-input-libinput
 greetd
 greetd-tuigreet
@@ -26,6 +25,7 @@ playerctl
 # Settings
 gtk3
 python-gobject
+power-profiles-daemon
 arandr
 pavucontrol
 networkmanager
