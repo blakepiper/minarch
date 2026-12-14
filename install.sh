@@ -43,6 +43,7 @@ if ! "$config_only"; then
     # Explicitly select the repository X server even over a newer local build.
     sudo pacman -Syu --needed "${packages[@]}"
     put config/30-touchpad.conf /etc/X11/xorg.conf.d/30-touchpad.conf 644 "$replace" system
+    put config/90-usb-mouse.conf /etc/X11/xorg.conf.d/90-usb-mouse.conf 644 "$replace" system
     overwrite=$replace
     if grep -Fq '/etc/greetd/config.toml [unmodified]' <<< "$(LC_ALL=C pacman -Qii greetd)"; then
         overwrite=true

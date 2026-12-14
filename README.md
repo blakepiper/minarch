@@ -65,7 +65,8 @@ The bar shows workspaces, wired network, volume, battery and time. Use hardware
 keys for brightness and audio. Settings opens the installed display, sound,
 network, Bluetooth and appearance tools. Save an ARandR layout as
 `~/.screenlayout/default.sh` and make it executable to apply it at login.
-Use Settings to select a wallpaper. Touchpad and idle display switches
+Use Settings to select a wallpaper. USB mice use natural scrolling by default.
+Touchpad and idle display switches
 apply to the current session. Turning off an idle display does not lock it.
 The session uses xss-lock with i3lock for explicit locks and suspend.
 
